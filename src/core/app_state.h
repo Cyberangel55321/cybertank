@@ -1,0 +1,28 @@
+#ifndef APP_STATE_H
+#define APP_STATE_H
+
+#include <stdint.h>
+#include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+typedef struct
+{
+  uint8_t scene_index;
+  bool mirror_enabled;
+  uint8_t brightness;
+  uint32_t feed_count;
+  float fps;
+} AppState;
+
+void app_state_init_defaults(AppState *state);
+AppState *app_state_get(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

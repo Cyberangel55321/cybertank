@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>极夜圣诞树 · CyberTank S3</title>
+  <link rel="stylesheet" href="/vendor/dawn-base.css">
+  <link rel="stylesheet" href="/common/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="back-pill" href="/">← 返回主页</a>
+      <a class="net-pill" href="/wifi">
+        <span id="topSig"></span>
+        <span id="netName">配网</span>
+      </a>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>极夜圣诞树</h2>
+        <span class="muted">场景 0 · 2×2 超采样离线烘焙</span>
+      </div>
+      <div class="muted" style="line-height:1.65;margin-bottom:14px">
+        包含极夜深空星尘、三层起伏白雪、六角旋转冰晶飘落以及 14 颗彩球与树巅晨星温柔呼吸。
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="pulseTree()">触发彩灯跃动</button>
+      </div>
+    </section>
+
+    <footer class="foot-bar">
+      <span id="hostAddr">http://192.168.4.1</span>
+      <span class="fps-chip" id="fpsVal">-- FPS</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/common/common.js"></script>
+  <script src="/scenes/tree/tree.js"></script>
+</body>
+</html>

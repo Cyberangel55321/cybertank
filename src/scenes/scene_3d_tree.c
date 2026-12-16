@@ -15,10 +15,13 @@
 #define BREATH_AMP              0.15f
 
 #define TREE_PI                 3.14159265f
+#define TREE_TWO_PI             6.28318530f
 #define TREE_CX                 120.0f
 #define TIER_COUNT              6
 #define ORNAMENT_COUNT          14
 #define FRAME_BYTES             (SCREEN_WIDTH * SCREEN_HEIGHT * 2U)
+#define SIN_LUT_SIZE            256
+#define GLOW_LUT_SIZE           64
 #define PRISM_MIN_X             PRISM_SAFE_MARGIN_PX
 #define PRISM_MAX_X             (SCREEN_WIDTH - PRISM_SAFE_MARGIN_PX - 1)
 #define PRISM_MIN_Y             PRISM_SAFE_MARGIN_PX
@@ -91,10 +94,43 @@ static int16_t g_tree_left[SCREEN_HEIGHT];
 static int16_t g_tree_right[SCREEN_HEIGHT];
 static uint16_t *g_baked_bg = NULL;
 static DriftSnow g_drift[DRIFT_SNOW_COUNT];
+static float g_sin_lut[SIN_LUT_SIZE];
+static uint8_t g_glow_lut[GLOW_LUT_SIZE];
 
 static float g_time = 0.0f;
 static uint32_t g_rng = 0x7A3C91E5UL;
 static bool g_baked = false;
+
+static void init_runtime_luts(void)
+{
+  int i;
+  for (i = 0; i < SIN_LUT_SIZE; i++)
+    g_sin_lut[i] = sinf((float)i * (TREE_TWO_PI / (float)SIN_LUT_SIZE));
+
+  for (i = 0; i < GLOW_LUT_SIZE; i++)
+  {
+    float d2 = (float)i / (float)(GLOW_LUT_SIZE - 1);
+    float w = expf(-d2 * 3.2f) * (1.0f - d2);
+    int v = (int)(w * 255.0f + 0.5f);
+    if (v < 0)
+      v = 0;
+    else if (v > 255)
+      v = 255;
+    g_glow_lut[i] = (uint8_t)v;
+  }
+}
+
+static inline float fast_sin(float rad)
+{
+  int idx = (int)(rad * ((float)SIN_LUT_SIZE / TREE_TWO_PI)) & (SIN_LUT_SIZE - 1);
+  return g_sin_lut[idx];
+}
+
+static inline float fast_cos(float rad)
+{
+  int idx = ((int)(rad * ((float)SIN_LUT_SIZE / TREE_TWO_PI)) + (SIN_LUT_SIZE / 4)) & (SIN_LUT_SIZE - 1);
+  return g_sin_lut[idx];
+}
 
 static float rand_unit(void)
 {
@@ -144,6 +180,73 @@ static inline void set_px(uint16_t *fb, int x, int y, float r, float g, float b)
   if (!in_prism_box(x, y))
     return;
   fb[y * SCREEN_WIDTH + x] = pack_be565(r, g, b);
+}
+
+static inline void add_px_u8(uint16_t *fb, int x, int y, int ar, int ag, int ab)
+{
+  uint16_t le;
+  int r;
+  int g;
+  int b;
+
+  if (!in_prism_box(x, y))
+    return;
+
+  le = __builtin_bswap16(fb[y * SCREEN_WIDTH + x]);
+  r = ((le >> 8) & 0xF8) + ar;
+  g = ((le >> 3) & 0xFC) + ag;
+  b = ((le << 3) & 0xF8) + ab;
+
+  if (r > 255)
+    r = 255;
+  if (g > 255)
+    g = 255;
+  if (b > 255)
+    b = 255;
+
+  le = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+  fb[y * SCREEN_WIDTH + x] = __builtin_bswap16(le);
+}
+
+static void draw_fast_glow_add(uint16_t *fb, int cx, int cy, int rad,
+                               int r, int g, int b, int strength_256)
+{
+  int r2;
+  int x;
+  int y;
+  int sr;
+  int sg;
+  int sb;
+
+  if (rad <= 0 || strength_256 <= 1)
+    return;
+
+  r2 = rad * rad;
+  sr = (r * strength_256) >> 8;
+  sg = (g * strength_256) >> 8;
+  sb = (b * strength_256) >> 8;
+
+  for (y = -rad; y <= rad; y++)
+  {
+    int py = cy + y;
+    int y2;
+    if (py < PRISM_MIN_Y || py > PRISM_MAX_Y)
+      continue;
+    y2 = y * y;
+    for (x = -rad; x <= rad; x++)
+    {
+      int d2 = x * x + y2;
+      int lut_idx;
+      int w;
+      if (d2 >= r2)
+        continue;
+      lut_idx = (d2 * (GLOW_LUT_SIZE - 1)) / r2;
+      w = g_glow_lut[lut_idx];
+      if (w == 0)
+        continue;
+      add_px_u8(fb, cx + x, py, (sr * w) >> 8, (sg * w) >> 8, (sb * w) >> 8);
+    }
+  }
 }
 
 static inline void add_px(uint16_t *fb, int x, int y, float ar, float ag, float ab)
@@ -889,84 +992,95 @@ static void bake_layer8_snowdrifts(uint16_t *fb)
 }
 
 static void draw_crystal_segment(uint16_t *fb, float x0, float y0, float x1, float y1,
-                                 float r, float g, float b, float strength)
+                                 int r, int g, int b)
 {
   float dx = x1 - x0;
   float dy = y1 - y0;
-  int steps = (int)ceilf(fmaxf(fabsf(dx), fabsf(dy)) * 1.4f);
+  float dist = fmaxf(fabsf(dx), fabsf(dy));
+  int steps = (int)(dist + 0.5f);
   int i;
+  int hr = r >> 2;
+  int hg = g >> 2;
+  int hb = b >> 2;
 
   if (steps < 1)
-    steps = 1;
+  {
+    add_px_u8(fb, (int)(x0 + 0.5f), (int)(y0 + 0.5f), r, g, b);
+    return;
+  }
 
   for (i = 0; i <= steps; i++)
   {
     float t = (float)i / (float)steps;
-    float px = x0 + dx * t;
-    float py = y0 + dy * t;
-    int ix = (int)floorf(px);
-    int iy = (int)floorf(py);
-    float fx = px - (float)ix;
-    float fy = py - (float)iy;
-    float w00 = (1.0f - fx) * (1.0f - fy) * strength;
-    float w10 = fx * (1.0f - fy) * strength;
-    float w01 = (1.0f - fx) * fy * strength;
-    float w11 = fx * fy * strength;
-
-    add_px(fb, ix,     iy,     r * w00, g * w00, b * w00);
-    add_px(fb, ix + 1, iy,     r * w10, g * w10, b * w10);
-    add_px(fb, ix,     iy + 1, r * w01, g * w01, b * w01);
-    add_px(fb, ix + 1, iy + 1, r * w11, g * w11, b * w11);
+    int px = (int)(x0 + dx * t + 0.5f);
+    int py = (int)(y0 + dy * t + 0.5f);
+    add_px_u8(fb, px,     py,     r,  g,  b);
+    add_px_u8(fb, px + 1, py,     hr, hg, hb);
+    add_px_u8(fb, px,     py + 1, hr, hg, hb);
   }
 }
 
 static void draw_ice_crystal(uint16_t *fb, const DriftSnow *s)
 {
   int k;
-  float r = 195.0f;
-  float g = 236.0f;
-  float b = 255.0f;
   float fade = smoothstep(196.0f, 174.0f, s->y);
   float br = s->bright * fade;
+  int r;
+  int g;
+  int b;
+  int br_r;
+  int br_g;
+  int br_b;
+  int icx;
+  int icy;
 
   if (br <= 0.03f)
     return;
+
+  r = (int)(195.0f * br);
+  g = (int)(236.0f * br);
+  b = (int)(255.0f * br);
+  icx = (int)(s->x + 0.5f);
+  icy = (int)(s->y + 0.5f);
 
   if (s->kind == 0)
   {
     for (k = 0; k < 2; k++)
     {
       float a = s->angle + (float)k * (TREE_PI * 0.5f);
-      float ca = cosf(a) * s->radius;
-      float sa = sinf(a) * s->radius;
+      float ca = fast_cos(a) * s->radius;
+      float sa = fast_sin(a) * s->radius;
       draw_crystal_segment(fb, s->x - ca, s->y - sa, s->x + ca, s->y + sa,
-                           r, g, b, br * 0.72f);
+                           (r * 3) >> 2, (g * 3) >> 2, (b * 3) >> 2);
     }
-    add_px(fb, (int)s->x, (int)s->y, 245.0f * br, 252.0f * br, 255.0f * br);
+    add_px_u8(fb, icx, icy, (int)(245.0f * br), (int)(252.0f * br), (int)(255.0f * br));
     return;
   }
 
   if (s->kind == 1)
   {
-    draw_soft_dot_add(fb, s->x, s->y, s->radius * 0.9f, 120.0f, 200.0f, 255.0f, br * 0.25f);
+    draw_fast_glow_add(fb, icx, icy, (int)(s->radius * 0.9f), 120, 200, 255, (int)(br * 64.0f));
     for (k = 0; k < 3; k++)
     {
       float a = s->angle + (float)k * (TREE_PI / 3.0f);
-      float ca = cosf(a) * s->radius;
-      float sa = sinf(a) * s->radius;
+      float ca = fast_cos(a) * s->radius;
+      float sa = fast_sin(a) * s->radius;
       draw_crystal_segment(fb, s->x - ca, s->y - sa, s->x + ca, s->y + sa,
-                           r, g, b, br * 0.75f);
+                           (r * 3) >> 2, (g * 3) >> 2, (b * 3) >> 2);
     }
-    add_px(fb, (int)s->x, (int)s->y, 255.0f * br, 255.0f * br, 255.0f * br);
+    add_px_u8(fb, icx, icy, (int)(255.0f * br), (int)(255.0f * br), (int)(255.0f * br));
     return;
   }
 
-  draw_soft_dot_add(fb, s->x, s->y, s->radius * 1.15f, 110.0f, 195.0f, 255.0f, br * 0.26f);
+  br_r = (int)(160.0f * br);
+  br_g = (int)(210.0f * br);
+  br_b = (int)(240.0f * br);
+  draw_fast_glow_add(fb, icx, icy, (int)(s->radius * 1.15f), 110, 195, 255, (int)(br * 68.0f));
   for (k = 0; k < 6; k++)
   {
     float a = s->angle + (float)k * (TREE_PI / 3.0f);
-    float ca = cosf(a);
-    float sa = sinf(a);
+    float ca = fast_cos(a);
+    float sa = fast_sin(a);
     float tip_x = s->x + ca * s->radius;
     float tip_y = s->y + sa * s->radius;
     float mid_x = s->x + ca * (s->radius * 0.60f);
@@ -975,15 +1089,15 @@ static void draw_ice_crystal(uint16_t *fb, const DriftSnow *s)
     float a_l = a + 0.72f;
     float a_r = a - 0.72f;
 
-    draw_crystal_segment(fb, s->x, s->y, tip_x, tip_y, r, g, b, br * 0.78f);
+    draw_crystal_segment(fb, s->x, s->y, tip_x, tip_y, r, g, b);
     draw_crystal_segment(fb, mid_x, mid_y,
-                         mid_x + cosf(a_l) * br_len, mid_y + sinf(a_l) * br_len,
-                         180.0f, 228.0f, 255.0f, br * 0.62f);
+                         mid_x + fast_cos(a_l) * br_len, mid_y + fast_sin(a_l) * br_len,
+                         br_r, br_g, br_b);
     draw_crystal_segment(fb, mid_x, mid_y,
-                         mid_x + cosf(a_r) * br_len, mid_y + sinf(a_r) * br_len,
-                         180.0f, 228.0f, 255.0f, br * 0.62f);
+                         mid_x + fast_cos(a_r) * br_len, mid_y + fast_sin(a_r) * br_len,
+                         br_r, br_g, br_b);
   }
-  add_px(fb, (int)s->x, (int)s->y, 255.0f * br, 255.0f * br, 255.0f * br);
+  add_px_u8(fb, icx, icy, (int)(255.0f * br), (int)(255.0f * br), (int)(255.0f * br));
 }
 
 static void init_drift_snow(void)
@@ -1029,6 +1143,7 @@ static void bake_full_scene(void)
   if (fb == NULL)
     return;
 
+  init_runtime_luts();
   g_rng = 0x7A3C91E5UL;
   bake_layer1_polar_night(fb);
   bake_back_snow_ridge(fb);
@@ -1069,12 +1184,18 @@ void scene_3d_tree_update(float dt)
 #if !STATIC_ONLY
   int i;
   g_time += dt;
+  if (g_time > 6283.185f)
+    g_time -= 6283.185f;
 
   for (i = 0; i < DRIFT_SNOW_COUNT; i++)
   {
     g_drift[i].y += g_drift[i].speed * dt;
-    g_drift[i].x += sinf(g_time * 0.8f + g_drift[i].phase) * 4.2f * dt;
+    g_drift[i].x += fast_sin(g_time * 0.8f + g_drift[i].phase) * 4.2f * dt;
     g_drift[i].angle += g_drift[i].spin * dt;
+    if (g_drift[i].angle > TREE_TWO_PI)
+      g_drift[i].angle -= TREE_TWO_PI;
+    else if (g_drift[i].angle < 0.0f)
+      g_drift[i].angle += TREE_TWO_PI;
     if (g_drift[i].y > 196.0f)
     {
       g_drift[i].y = (float)(PRISM_MIN_Y + 2);
@@ -1100,13 +1221,14 @@ void scene_3d_tree_render(void)
   for (i = 0; i < ORNAMENT_COUNT; i++)
   {
     const OrnamentSpec *o = &k_ornaments[i];
-    float pulse = (0.5f + 0.5f * sinf(g_time * 2.2f + o->phase)) * BREATH_AMP;
-    draw_soft_dot_add(fb, o->x, o->y, o->radius * 2.5f, o->r, o->g, o->b, pulse);
+    float pulse = (0.5f + 0.5f * fast_sin(g_time * 2.2f + o->phase)) * BREATH_AMP;
+    draw_fast_glow_add(fb, (int)o->x, (int)o->y, (int)(o->radius * 2.4f),
+                       (int)o->r, (int)o->g, (int)o->b, (int)(pulse * 256.0f));
   }
 
   {
-    float star_pulse = (0.5f + 0.5f * sinf(g_time * 2.6f)) * BREATH_AMP;
-    draw_soft_dot_add(fb, TREE_CX, 26.0f, 22.0f, 255.0f, 220.0f, 115.0f, star_pulse);
+    float star_pulse = (0.5f + 0.5f * fast_sin(g_time * 2.6f)) * BREATH_AMP;
+    draw_fast_glow_add(fb, (int)TREE_CX, 26, 20, 255, 220, 115, (int)(star_pulse * 256.0f));
   }
 
   for (i = 0; i < DRIFT_SNOW_COUNT; i++)

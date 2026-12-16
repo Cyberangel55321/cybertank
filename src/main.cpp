@@ -5,13 +5,141 @@
 #include "core/storage.h"
 #include "drivers/display_driver.h"
 #include "drivers/button_driver.h"
+#include "net/wifi_driver.h"
+#include "net/time_weather.h"
+#include "net/web_portal.h"
 #include "scenes/scene_manager.h"
 
 #define FPS_REPORT_MS  2000UL
+#define CMD_BUF_LEN    128
 
 static uint32_t g_last_frame_us = 0;
 static uint32_t g_last_fps_ms = 0;
 static uint32_t g_frame_count = 0;
+static char g_cmd_buf[CMD_BUF_LEN];
+static uint8_t g_cmd_len = 0;
+
+static void print_wifi_status(void)
+{
+  const WifiInfo *w = wifi_driver_get_info();
+  AppState *state = app_state_get();
+
+  Serial.printf("[S4.1] AP=%s (%s, clients=%u) | STA=%s (%s, ip=%s, rssi=%d) | FPS=%.1f\n",
+                w->ap_active ? WIFI_AP_SSID : "OFF",
+                w->ap_ip,
+                (unsigned int)w->ap_clients,
+                wifi_driver_status_name(w->sta_status),
+                (w->sta_ssid[0] != '\0') ? w->sta_ssid : "-",
+                w->sta_ip,
+                (int)w->rssi,
+                state->fps);
+}
+
+static void print_weather_status(void)
+{
+  ClockSnapshot clk;
+  WeatherSnapshot w;
+  AppState *state = app_state_get();
+
+  time_weather_get_clock(&clk);
+  time_weather_get_weather(&w);
+  Serial.printf("[S4.3] Time=%04u-%02u-%02u %02u:%02u:%02u (%s, phase=%s) | City=%s (%.4f,%.4f, loc=%s)\n",
+                (unsigned int)clk.year,
+                (unsigned int)clk.month,
+                (unsigned int)clk.day,
+                (unsigned int)clk.hour,
+                (unsigned int)clk.minute,
+                (unsigned int)clk.second,
+                clk.time_valid ? "NTP" : "LOCAL",
+                time_weather_day_phase_name(clk.day_phase),
+                w.city,
+                w.lat,
+                w.lon,
+                w.location_valid ? "AUTO" : "DEFAULT");
+  Serial.printf("[S4.3] Weather=%s (code=%u, ok=%d) | Temp=%.1fC | Hum=%u%% | Wind=%s %u级 (%.1fkm/h) | FPS=%.1f\n",
+                time_weather_kind_name(w.kind),
+                (unsigned int)w.weather_code,
+                w.weather_valid ? 1 : 0,
+                w.temp_c,
+                (unsigned int)w.humidity,
+                time_weather_wind_dir_name(w.wind_dir_index),
+                (unsigned int)w.wind_level,
+                w.wind_kmh,
+                state->fps);
+}
+
+static void handle_serial_command(char *line)
+{
+  char *arg1;
+  char *arg2;
+
+  if (strcmp(line, "wifi") == 0)
+  {
+    print_wifi_status();
+    return;
+  }
+
+  if (strcmp(line, "weather") == 0)
+  {
+    print_weather_status();
+    return;
+  }
+
+  if (strcmp(line, "weather sync") == 0)
+  {
+    time_weather_request_refresh();
+    Serial.println("[S4.3] Triggered async location + weather refresh...");
+    return;
+  }
+
+  if (strncmp(line, "wifi ", 5) != 0)
+    return;
+
+  arg1 = line + 5;
+  while (*arg1 == ' ')
+    arg1++;
+
+  if (strcmp(arg1, "clear") == 0)
+  {
+    wifi_driver_forget_sta();
+    Serial.println("[S4.1] WiFi STA cleared from NVS");
+    print_wifi_status();
+    return;
+  }
+
+  arg2 = strchr(arg1, ' ');
+  if (arg2 != NULL)
+  {
+    *arg2 = '\0';
+    arg2++;
+    while (*arg2 == ' ')
+      arg2++;
+  }
+
+  wifi_driver_connect(arg1, (arg2 != NULL) ? arg2 : "", true);
+  Serial.printf("[S4.1] Connecting STA ssid=%s (saved to NVS)...\n", arg1);
+}
+
+static void poll_serial_commands(void)
+{
+  while (Serial.available() > 0)
+  {
+    char ch = (char)Serial.read();
+    if (ch == '\r' || ch == '\n')
+    {
+      if (g_cmd_len > 0)
+      {
+        g_cmd_buf[g_cmd_len] = '\0';
+        handle_serial_command(g_cmd_buf);
+        g_cmd_len = 0;
+      }
+    }
+    else if (g_cmd_len < (CMD_BUF_LEN - 1))
+    {
+      g_cmd_buf[g_cmd_len++] = ch;
+    }
+  }
+}
 
 static void handle_button_event(ButtonEvent event)
 {
@@ -52,7 +180,7 @@ void setup(void)
   Serial.begin(BOARD_SERIAL_BAUD);
   delay(500);
 
-  Serial.println("\n=== CyberTank S2.2: AppState + NVS + SceneManager ===");
+  Serial.println("\n=== CyberTank S4.2: Wi-Fi + Web Control Portal ===");
 
   app_state_init_defaults(state);
   if (storage_init())
@@ -66,10 +194,14 @@ void setup(void)
     return;
   }
 
-  state->brightness = TFT_BL_DEFAULT_BRIGHTNESS;
+  if (state->brightness < 20)
+    state->brightness = TFT_BL_DEFAULT_BRIGHTNESS;
   display_set_mirror(state->mirror_enabled);
   display_set_brightness(state->brightness);
   button_init();
+  wifi_driver_init();
+  time_weather_init();
+  web_portal_init();
   scene_manager_init(state->scene_index);
   state->scene_index = scene_manager_current_index();
 
@@ -78,6 +210,10 @@ void setup(void)
                 scene_manager_current_name(),
                 state->mirror_enabled ? 1 : 0,
                 (unsigned int)state->brightness);
+  print_wifi_status();
+  Serial.printf("[S4.2] Web UI ready: http://%u.%u.%u.%u or http://%s.local\n",
+                WIFI_AP_IP_0, WIFI_AP_IP_1, WIFI_AP_IP_2, WIFI_AP_IP_3,
+                WIFI_MDNS_HOST);
 
   g_last_frame_us = micros();
   g_last_fps_ms = millis();
@@ -94,6 +230,11 @@ void loop(void)
   event = button_poll(now_ms);
   if (event != BTN_EVENT_NONE)
     handle_button_event(event);
+
+  poll_serial_commands();
+  if (wifi_driver_poll(now_ms))
+    print_wifi_status();
+  web_portal_poll();
 
   now_us = micros();
   elapsed_us = now_us - g_last_frame_us;

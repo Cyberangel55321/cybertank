@@ -36,7 +36,7 @@
 
 #define TARGET_FPS                60
 #define FRAME_INTERVAL_US         (1000000UL / TARGET_FPS)
-#define SHOW_FPS_OVERLAY          1
+#define SHOW_FPS_OVERLAY          0
 
 #define TFT_BL_PWM_FREQ           5000
 #define TFT_BL_PWM_CHANNEL        0
@@ -49,5 +49,35 @@
 #define BTN_DOUBLE_CLICK_MS       400UL
 #define BTN_LONG_PRESS_MS         1000UL
 #define BTN_VERY_LONG_PRESS_MS    5000UL
+
+#define WIFI_AP_SSID              "CyberTank-S3"
+#define WIFI_AP_PASS              "12345678"
+#define WIFI_AP_IP_0              192
+#define WIFI_AP_IP_1              168
+#define WIFI_AP_IP_2              4
+#define WIFI_AP_IP_3              1
+#define WIFI_MDNS_HOST            "cybertank"
+#define WIFI_AP_CHANNEL           1
+#define WIFI_AP_MAX_CONN          4
+#define WIFI_POLL_INTERVAL_MS     500UL
+#define WIFI_STA_RECONNECT_MS     15000UL
+#define WIFI_SCAN_MAX_RESULTS     16
+#define WIFI_SSID_MAX_LEN         33
+#define WIFI_PASS_MAX_LEN         65
+#define WEB_SERVER_PORT           80
+
+#define NTP_TZ_INFO               "CST-8"
+#define NTP_SERVER_1              "ntp.aliyun.com"
+#define NTP_SERVER_2              "ntp.tencent.com"
+#define NTP_SERVER_3              "pool.ntp.org"
+#define WEATHER_SYNC_INTERVAL_MS  3600000UL
+#define WEATHER_RETRY_INTERVAL_MS 15000UL
+#define WEATHER_HTTP_TIMEOUT_MS   4000
+#define WEATHER_TASK_STACK_BYTES  5120
+#define WEATHER_TASK_CORE         0
+#define WEATHER_CITY_MAX_LEN      32
+#define WEATHER_DEFAULT_CITY      "杭州市"
+#define WEATHER_DEFAULT_LAT       30.2741f
+#define WEATHER_DEFAULT_LON       120.1551f
 
 #endif

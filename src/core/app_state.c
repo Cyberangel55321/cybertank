@@ -7,6 +7,8 @@ static AppState g_app_state;
 void app_state_init_defaults(AppState *state)
 {
   state->scene_index = 0;
+  state->clock_theme = 0;
+  state->clock_mascots = 0x0FU;
   state->mirror_enabled = (TFT_DEFAULT_MIRROR != 0);
   state->brightness = TFT_BL_DEFAULT_BRIGHTNESS;
   state->feed_count = 0;

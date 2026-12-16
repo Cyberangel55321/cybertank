@@ -8,6 +8,24 @@ extern "C"
 {
 #endif
 
+#define FISH_SPECIES_COUNT    10
+#define FISH_MAX_PER_SPECIES  4
+#define FISH_MAX_TOTAL        14
+
+typedef enum
+{
+  FISH_ID_CLOWNFISH = 0,
+  FISH_ID_GOLDFISH  = 1,
+  FISH_ID_BETTA     = 2,
+  FISH_ID_BLUE_TANG = 3,
+  FISH_ID_TURTLE    = 4,
+  FISH_ID_JELLYFISH = 5,
+  FISH_ID_SEAHORSE  = 6,
+  FISH_ID_LOBSTER   = 7,
+  FISH_ID_CRAB      = 8,
+  FISH_ID_CLAM      = 9
+} FishSpeciesId;
+
 typedef enum
 {
   FISH_SPECIES_CLOWNFISH = (1U << 0),
@@ -22,6 +40,13 @@ typedef enum
   FISH_SPECIES_CLAM      = (1U << 9),
   FISH_SPECIES_ALL       = 0x3FFU
 } FishSpeciesMask;
+
+void scene_fish_tank_set_species_count(uint8_t species_id, uint8_t count);
+uint8_t scene_fish_tank_get_species_count(uint8_t species_id);
+void scene_fish_tank_set_all_counts(const uint8_t counts[FISH_SPECIES_COUNT]);
+void scene_fish_tank_clear_all(void);
+void scene_fish_tank_reset_default_counts(void);
+uint8_t scene_fish_tank_get_total_count(void);
 
 void scene_fish_tank_set_species_mask(uint32_t mask);
 uint32_t scene_fish_tank_get_species_mask(void);

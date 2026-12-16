@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>CyberTank S3</title>
+  <link rel="stylesheet" href="/vendor/dawn-base.css">
+  <link rel="stylesheet" href="/common/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <h1>CyberTank S3</h1>
+        <small>全息棱镜桌面终端</small>
+      </div>
+      <a class="net-pill" href="/wifi" title="进入 Wi-Fi 配网">
+        <span id="topSig"></span>
+        <span id="netName">配网</span>
+      </a>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>场景切换</h2>
+        <span class="muted">轻点切换 · 右侧进入配置</span>
+      </div>
+      <div class="scene-grid">
+        <div class="scene-card" id="card0" onclick="quickSwitch(0)">
+          <div class="scene-info">
+            <div class="scene-title-row">
+              <span class="scene-dot"></span>
+              <h3>极夜圣诞树</h3>
+              <span class="scene-status">运行中</span>
+            </div>
+            <div class="muted">极夜星雪 · 六角冰晶 · 彩灯呼吸</div>
+          </div>
+          <a class="scene-cfg" href="/scenes/tree" onclick="event.stopPropagation()">配置</a>
+        </div>
+
+        <div class="scene-card" id="card1" onclick="quickSwitch(1)">
+          <div class="scene-info">
+            <div class="scene-title-row">
+              <span class="scene-dot"></span>
+              <h3>热带像素鱼缸</h3>
+              <span class="scene-status">运行中</span>
+            </div>
+            <div class="muted">10 种海洋生物 · 投喂互动 · 数量配置</div>
+          </div>
+          <a class="scene-cfg" href="/scenes/fish" onclick="event.stopPropagation()">配置</a>
+        </div>
+
+        <div class="scene-card" id="card2" onclick="quickSwitch(2)">
+          <div class="scene-info">
+            <div class="scene-title-row">
+              <span class="scene-dot"></span>
+              <h3>全息时钟与天气</h3>
+              <span class="scene-status">运行中</span>
+            </div>
+            <div class="muted">联网对时 · 实时天气 · 多色主题</div>
+          </div>
+          <a class="scene-cfg" href="/scenes/clock" onclick="event.stopPropagation()">配置</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>全局显示设置</h2>
+      </div>
+      <div class="switch-row">
+        <span style="font-size:13px;font-weight:600">开启镜像</span>
+        <button class="du-toggle on" id="mirrorToggle" type="button" onclick="toggleMirror()" aria-label="开启镜像"></button>
+      </div>
+      <div class="slider-wrap">
+        <div class="slider-head">
+          <span class="muted">屏幕背光亮度</span>
+          <span class="bright-val" id="brightVal">160</span>
+        </div>
+        <input id="brightRange" type="range" min="20" max="255" value="160"
+               oninput="document.getElementById('brightVal').textContent=this.value"
+               onchange="setBright(this.value)">
+      </div>
+    </section>
+
+    <footer class="foot-bar">
+      <span id="hostAddr">http://192.168.4.1</span>
+      <span class="fps-chip" id="fpsVal">-- FPS</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/common/common.js"></script>
+  <script src="/pages/index.js"></script>
+</body>
+</html>

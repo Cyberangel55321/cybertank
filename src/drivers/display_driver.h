@@ -26,6 +26,8 @@ uint16_t display_rgb565(uint8_t r, uint8_t g, uint8_t b);
 void display_clear(uint16_t color565);
 void display_draw_pixel(int x, int y, uint16_t color565);
 void display_fill_rect(int x, int y, int w, int h, uint16_t color565);
+void display_fill_round_rect(int x, int y, int w, int h, int r, uint16_t color565);
+void display_draw_round_rect(int x, int y, int w, int h, int r, uint16_t color565);
 void display_fill_circle(int x, int y, int r, uint16_t color565);
 void display_fill_triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t color565);
 void display_draw_line(int x0, int y0, int x1, int y1, uint16_t color565);
@@ -35,6 +37,15 @@ void display_draw_centered_text(const char *line1,
                                 uint16_t text_color565,
                                 uint16_t bg_color565);
 void display_draw_small_text(int x, int y, const char *text, uint16_t text_color565);
+void display_draw_utf8_text(int x,
+                            int y,
+                            const char *utf8,
+                            uint16_t text_color565,
+                            int clip_x,
+                            int clip_y,
+                            int clip_w,
+                            int clip_h);
+int display_measure_utf8_width(const char *utf8);
 void display_flush(void);
 uint16_t *display_get_framebuffer(void);
 

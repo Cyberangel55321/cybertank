@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>热带像素鱼缸 · CyberTank S3</title>
+  <link rel="stylesheet" href="/vendor/dawn-base.css">
+  <link rel="stylesheet" href="/common/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="back-pill" href="/">← 返回主页</a>
+      <a class="net-pill" href="/wifi">
+        <span id="topSig"></span>
+        <span id="netName">配网</span>
+      </a>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>热带鱼缸 · 投喂互动</h2>
+        <span class="muted" id="feedCount">已投喂 0</span>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="doFeed(1)">投喂 +1</button>
+        <button class="btn btn-primary" type="button" onclick="doFeed(2)">大把投喂 +2</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>海洋生物配置</h2>
+          <div class="muted" id="fishCap">当前 10 / 上限 14 只</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-teal" type="button" onclick="fishAllOn()">全开</button>
+          <button class="btn btn-sm btn-coral" type="button" onclick="fishAllOff()">全关</button>
+        </div>
+      </div>
+      <div class="fish-list" id="fishList"></div>
+    </section>
+
+    <footer class="foot-bar">
+      <span id="hostAddr">http://192.168.4.1</span>
+      <span class="fps-chip" id="fpsVal">-- FPS</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/assets/fish-icons.js"></script>
+  <script src="/common/common.js"></script>
+  <script src="/scenes/fish/fish.js"></script>
+</body>
+</html>

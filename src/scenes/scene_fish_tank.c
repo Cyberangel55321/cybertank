@@ -23,7 +23,6 @@
 #define PIX_GRID_W       ((PRISM_MAX_X - PRISM_MIN_X + 1) / 2)
 #define PIX_GRID_H       ((PRISM_MAX_Y - PRISM_MIN_Y + 1) / 2)
 
-#define CREATURE_COUNT   10
 #define SEAWEED_COUNT    7
 #define BUBBLE_COUNT     14
 #define MAX_FOOD         12
@@ -41,7 +40,7 @@ typedef enum
 
 typedef struct
 {
-  FishSpeciesMask species;
+  uint8_t species_id;
   MoveStyle style;
   const PixelSprite *sprite;
   float x;
@@ -62,6 +61,16 @@ typedef struct
   bool can_eat_food;
   bool wants_food;
 } SeaCreature;
+
+typedef struct
+{
+  MoveStyle style;
+  const PixelSprite *sprite;
+  float base_y;
+  float base_scale;
+  float speed;
+  bool can_eat_food;
+} SpeciesTemplate;
 
 typedef struct
 {
@@ -114,14 +123,29 @@ static const SeaweedBlade k_seaweed[SEAWEED_COUNT] =
   {200.0f, 36.0f, -16.0f, 2.5f, 2.2f}
 };
 
-static SeaCreature g_creatures[CREATURE_COUNT];
+static const SpeciesTemplate k_templates[FISH_SPECIES_COUNT] =
+{
+  {MOVE_SWIM_FREE, &k_sprite_clownfish,    12.0f, 1.95f, 19.0f, true},
+  {MOVE_SWIM_FREE, &k_sprite_goldfish,    -44.0f, 1.95f, 17.0f, true},
+  {MOVE_SWIM_FREE, &k_sprite_betta,        -6.0f, 2.00f, 20.0f, true},
+  {MOVE_SWIM_FREE, &k_sprite_blue_tang,    32.0f, 1.90f, 18.0f, true},
+  {MOVE_SWIM_FREE, &k_sprite_turtle,      -26.0f, 2.00f, 12.0f, true},
+  {MOVE_JELLY,     &k_sprite_jellyfish,    14.0f, 1.80f,  7.0f, false},
+  {MOVE_SEAHORSE,  &k_sprite_seahorse,     30.0f, 1.75f,  6.0f, false},
+  {MOVE_WALK_SWIM, &k_sprite_lobster,      76.0f, 1.85f, 14.0f, true},
+  {MOVE_WALK_SWIM, &k_sprite_crab,         80.0f, 1.80f, 13.0f, true},
+  {MOVE_CLAM_SLOW, &k_sprite_clam_closed,  84.0f, 1.80f,  0.6f, false}
+};
+
+static SeaCreature g_creatures[FISH_MAX_TOTAL];
+static uint8_t g_active_count = 0;
+static uint8_t g_species_counts[FISH_SPECIES_COUNT] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 static Bubble g_bubbles[BUBBLE_COUNT];
 static FoodPellet g_food[MAX_FOOD];
 static FeedSparkle g_sparkles[MAX_SPARKLES];
 static float g_sin_lut[SIN_LUT_SIZE];
 static uint16_t *g_tank_bg = NULL;
 
-static uint32_t g_species_mask = FISH_SPECIES_ALL;
 static uint8_t g_bg_theme = 0;
 static uint32_t g_rng = 0x5E21B8C3UL;
 static float g_time = 0.0f;
@@ -640,7 +664,7 @@ static void draw_pixel_creature(uint16_t *fb, const SeaCreature *c)
   int u;
   int v;
 
-  if (c->species == FISH_SPECIES_CLAM)
+  if (c->species_id == FISH_ID_CLAM)
     sp = (c->sub_state == 1) ? &k_sprite_clam_open : &k_sprite_clam_closed;
 
   project_3d(c->x, c->y, c->z, &cx, &cy, &pscale, &bright);
@@ -676,7 +700,7 @@ static void draw_pixel_creature(uint16_t *fb, const SeaCreature *c)
     float jelly_wave = 0.0f;
     float jelly_pulse = 1.0f;
 
-    if (c->species == FISH_SPECIES_JELLYFISH)
+    if (c->species_id == FISH_ID_JELLYFISH)
     {
       jelly_pulse = 1.0f + 0.14f * fast_sin(c->phase);
       if (v >= 8)
@@ -709,7 +733,7 @@ static void draw_pixel_creature(uint16_t *fb, const SeaCreature *c)
       lx = ((float)u - half_w) * c->dir;
       ly = (float)v - half_h;
 
-      if (c->species == FISH_SPECIES_JELLYFISH)
+      if (c->species_id == FISH_ID_JELLYFISH)
       {
         lx = ((float)u - half_w);
         if (v < 8)
@@ -720,7 +744,7 @@ static void draw_pixel_creature(uint16_t *fb, const SeaCreature *c)
         else
           lx += jelly_wave;
       }
-      else if (c->species == FISH_SPECIES_TURTLE)
+      else if (c->species_id == FISH_ID_TURTLE)
       {
         if (v >= 7)
         {
@@ -729,12 +753,12 @@ static void draw_pixel_creature(uint16_t *fb, const SeaCreature *c)
           ly += pad * 0.6f;
         }
       }
-      else if (c->species == FISH_SPECIES_SEAHORSE)
+      else if (c->species_id == FISH_ID_SEAHORSE)
       {
         if (v >= 12)
           lx += fast_sin(c->phase * 1.6f - (float)v * 0.35f) * 0.7f;
       }
-      else if (c->species == FISH_SPECIES_CRAB || c->species == FISH_SPECIES_LOBSTER)
+      else if (c->species_id == FISH_ID_CRAB || c->species_id == FISH_ID_LOBSTER)
       {
         if (v >= 7)
         {
@@ -744,7 +768,7 @@ static void draw_pixel_creature(uint16_t *fb, const SeaCreature *c)
         else if (v <= 2)
           ly += fast_sin(c->phase * 1.8f) * 0.45f;
       }
-      else if (c->species != FISH_SPECIES_CLAM)
+      else if (c->species_id != FISH_ID_CLAM)
       {
         ly += col_wag[u];
       }
@@ -774,22 +798,77 @@ static void spawn_bubble_at(float x, float y, float z)
   next_idx = (next_idx + 1) % BUBBLE_COUNT;
 }
 
+static void spawn_creature_instance(uint8_t species_id, SeaCreature *out)
+{
+  const SpeciesTemplate *tpl = &k_templates[species_id];
+  float dir = (rand_unit() < 0.5f) ? 1.0f : -1.0f;
+  float spd_var = 0.86f + rand_unit() * 0.28f;
+  float scl_var = 0.92f + rand_unit() * 0.14f;
+
+  out->species_id = species_id;
+  out->style = tpl->style;
+  out->sprite = tpl->sprite;
+  out->x = -46.0f + rand_unit() * 92.0f;
+  out->z = -24.0f + rand_unit() * 54.0f;
+  out->base_y = tpl->base_y;
+  if (tpl->style == MOVE_SWIM_FREE)
+    out->base_y = clampf(tpl->base_y + (rand_unit() - 0.5f) * 26.0f, -52.0f, 44.0f);
+  out->y = out->base_y;
+  out->base_scale = tpl->base_scale * scl_var;
+  out->phase = rand_unit() * FISH_TWO_PI;
+  out->speed = tpl->speed * spd_var;
+  out->dir = dir;
+  out->vx = dir * out->speed * ((tpl->style == MOVE_CLAM_SLOW) ? 1.0f : 0.78f);
+  out->vy = (tpl->style == MOVE_SWIM_FREE) ? ((rand_unit() - 0.5f) * 4.0f) : 0.0f;
+  out->vz = (tpl->style == MOVE_CLAM_SLOW) ? 0.0f : ((rand_unit() - 0.5f) * 7.0f);
+  out->tilt = 0.0f;
+  out->state_timer = 2.5f + rand_unit() * 4.5f;
+  out->food_timer = 0.0f;
+  out->sub_state = 0;
+  out->can_eat_food = tpl->can_eat_food;
+  out->wants_food = false;
+}
+
+static void sync_creatures_to_counts(void)
+{
+  SeaCreature next_list[FISH_MAX_TOTAL];
+  uint8_t next_cnt = 0;
+  uint8_t sid;
+  int i;
+
+  for (sid = 0; sid < FISH_SPECIES_COUNT; sid++)
+  {
+    uint8_t want = g_species_counts[sid];
+    uint8_t kept = 0;
+
+    for (i = 0; i < (int)g_active_count && kept < want && next_cnt < FISH_MAX_TOTAL; i++)
+    {
+      if (g_creatures[i].species_id == sid)
+      {
+        next_list[next_cnt++] = g_creatures[i];
+        kept++;
+      }
+    }
+
+    while (kept < want && next_cnt < FISH_MAX_TOTAL)
+    {
+      spawn_creature_instance(sid, &next_list[next_cnt++]);
+      kept++;
+    }
+  }
+
+  for (i = 0; i < (int)next_cnt; i++)
+    g_creatures[i] = next_list[i];
+  g_active_count = next_cnt;
+}
+
 static void init_tank_entities(void)
 {
   int i;
 
   init_sin_lut();
-
-  g_creatures[0] = (SeaCreature){FISH_SPECIES_GOLDFISH,  MOVE_SWIM_FREE, &k_sprite_goldfish,    24.0f, -46.0f,  -8.0f, -15.0f,  1.0f,  4.0f, -44.0f, 1.95f, 0.0f, 17.0f, -1.0f,  0.06f, 0.0f, 0.0f, 0, true,  false};
-  g_creatures[1] = (SeaCreature){FISH_SPECIES_BETTA,     MOVE_SWIM_FREE, &k_sprite_betta,      -42.0f,  -4.0f, -20.0f,  17.0f, -2.5f,  5.0f,  -6.0f, 2.00f, 1.2f, 20.0f,  1.0f, -0.18f, 0.0f, 0.0f, 0, true,  false};
-  g_creatures[2] = (SeaCreature){FISH_SPECIES_CLOWNFISH, MOVE_SWIM_FREE, &k_sprite_clownfish,   28.0f,  12.0f, -14.0f, -16.0f,  1.5f,  4.5f,  12.0f, 1.95f, 2.4f, 19.0f, -1.0f,  0.08f, 0.0f, 0.0f, 0, true,  false};
-  g_creatures[3] = (SeaCreature){FISH_SPECIES_BLUE_TANG, MOVE_SWIM_FREE, &k_sprite_blue_tang,   12.0f,  34.0f,  16.0f,  14.0f, -1.5f, -4.0f,  32.0f, 1.90f, 0.7f, 18.0f,  1.0f, -0.10f, 0.0f, 0.0f, 0, true,  false};
-  g_creatures[4] = (SeaCreature){FISH_SPECIES_TURTLE,    MOVE_SWIM_FREE, &k_sprite_turtle,     -24.0f, -28.0f,  24.0f,  10.0f, -1.0f, -3.5f, -26.0f, 2.00f, 1.9f, 12.0f,  1.0f, -0.10f, 0.0f, 0.0f, 0, true,  false};
-  g_creatures[5] = (SeaCreature){FISH_SPECIES_JELLYFISH, MOVE_JELLY,     &k_sprite_jellyfish,  -12.0f,  18.0f,   6.0f,   3.0f, -4.0f, -2.0f,  14.0f, 1.80f, 3.1f,  7.0f,  1.0f,  0.0f,  0.0f, 0.0f, 0, false, false};
-  g_creatures[6] = (SeaCreature){FISH_SPECIES_SEAHORSE,  MOVE_SEAHORSE,  &k_sprite_seahorse,    52.0f,  32.0f,  -4.0f,  -4.0f,  0.0f,  1.5f,  30.0f, 1.75f, 0.9f,  6.0f, -1.0f,  0.0f,  0.0f, 0.0f, 0, false, false};
-  g_creatures[7] = (SeaCreature){FISH_SPECIES_LOBSTER,   MOVE_WALK_SWIM, &k_sprite_lobster,    -32.0f,  76.0f, -12.0f,  11.0f,  0.0f,  1.5f,  76.0f, 1.85f, 0.4f, 14.0f,  1.0f,  0.0f,  4.5f, 0.0f, 0, true,  false};
-  g_creatures[8] = (SeaCreature){FISH_SPECIES_CRAB,      MOVE_WALK_SWIM, &k_sprite_crab,        18.0f,  80.0f, -16.0f, -12.0f,  0.0f,  1.0f,  80.0f, 1.80f, 1.7f, 13.0f, -1.0f,  0.0f,  6.2f, 0.0f, 0, true,  false};
-  g_creatures[9] = (SeaCreature){FISH_SPECIES_CLAM,      MOVE_CLAM_SLOW, &k_sprite_clam_closed, 44.0f,  84.0f, -10.0f,  -0.6f,  0.0f,  0.0f,  84.0f, 1.80f, 0.0f,  0.6f,  1.0f,  0.0f,  3.5f, 0.0f, 0, false, false};
+  g_active_count = 0;
+  sync_creatures_to_counts();
 
   for (i = 0; i < BUBBLE_COUNT; i++)
   {
@@ -836,16 +915,115 @@ static void spawn_feed_burst(float sx, float sy)
   }
 }
 
+uint8_t scene_fish_tank_get_total_count(void)
+{
+  uint8_t total = 0;
+  int i;
+
+  for (i = 0; i < FISH_SPECIES_COUNT; i++)
+    total = (uint8_t)(total + g_species_counts[i]);
+  return total;
+}
+
+void scene_fish_tank_set_species_count(uint8_t species_id, uint8_t count)
+{
+  uint8_t other_total = 0;
+  int i;
+
+  if (species_id >= FISH_SPECIES_COUNT)
+    return;
+
+  if (count > FISH_MAX_PER_SPECIES)
+    count = FISH_MAX_PER_SPECIES;
+
+  for (i = 0; i < FISH_SPECIES_COUNT; i++)
+  {
+    if (i != (int)species_id)
+      other_total = (uint8_t)(other_total + g_species_counts[i]);
+  }
+
+  if ((uint8_t)(other_total + count) > FISH_MAX_TOTAL)
+    count = (other_total < FISH_MAX_TOTAL) ? (uint8_t)(FISH_MAX_TOTAL - other_total) : 0;
+
+  g_species_counts[species_id] = count;
+  if (g_initialized)
+    sync_creatures_to_counts();
+}
+
+uint8_t scene_fish_tank_get_species_count(uint8_t species_id)
+{
+  if (species_id >= FISH_SPECIES_COUNT)
+    return 0;
+  return g_species_counts[species_id];
+}
+
+void scene_fish_tank_set_all_counts(const uint8_t counts[FISH_SPECIES_COUNT])
+{
+  uint8_t total = 0;
+  int i;
+
+  if (counts == NULL)
+    return;
+
+  for (i = 0; i < FISH_SPECIES_COUNT; i++)
+  {
+    uint8_t c = counts[i];
+    if (c > FISH_MAX_PER_SPECIES)
+      c = FISH_MAX_PER_SPECIES;
+    if ((uint8_t)(total + c) > FISH_MAX_TOTAL)
+      c = (total < FISH_MAX_TOTAL) ? (uint8_t)(FISH_MAX_TOTAL - total) : 0;
+    g_species_counts[i] = c;
+    total = (uint8_t)(total + c);
+  }
+
+  if (g_initialized)
+    sync_creatures_to_counts();
+}
+
+void scene_fish_tank_clear_all(void)
+{
+  int i;
+
+  for (i = 0; i < FISH_SPECIES_COUNT; i++)
+    g_species_counts[i] = 0;
+
+  if (g_initialized)
+    sync_creatures_to_counts();
+}
+
+void scene_fish_tank_reset_default_counts(void)
+{
+  int i;
+
+  for (i = 0; i < FISH_SPECIES_COUNT; i++)
+    g_species_counts[i] = 1;
+
+  if (g_initialized)
+    sync_creatures_to_counts();
+}
+
 void scene_fish_tank_set_species_mask(uint32_t mask)
 {
-  if (mask == 0U)
-    mask = FISH_SPECIES_ALL;
-  g_species_mask = mask;
+  uint8_t counts[FISH_SPECIES_COUNT];
+  int i;
+
+  for (i = 0; i < FISH_SPECIES_COUNT; i++)
+    counts[i] = ((mask & (1U << i)) != 0U) ? 1U : 0U;
+
+  scene_fish_tank_set_all_counts(counts);
 }
 
 uint32_t scene_fish_tank_get_species_mask(void)
 {
-  return g_species_mask;
+  uint32_t mask = 0;
+  int i;
+
+  for (i = 0; i < FISH_SPECIES_COUNT; i++)
+  {
+    if (g_species_counts[i] > 0)
+      mask |= (1U << i);
+  }
+  return mask;
 }
 
 void scene_fish_tank_set_bg_theme(uint8_t theme_id)
@@ -874,16 +1052,14 @@ void scene_fish_tank_enter(void)
 
 static void select_random_hungry_creatures(uint8_t amount)
 {
-  int eligible[CREATURE_COUNT];
+  int eligible[FISH_MAX_TOTAL];
   int eligible_cnt = 0;
   int want_cnt;
   int i;
 
-  for (i = 0; i < CREATURE_COUNT; i++)
+  for (i = 0; i < (int)g_active_count; i++)
   {
     if (!g_creatures[i].can_eat_food)
-      continue;
-    if ((g_species_mask & (uint32_t)g_creatures[i].species) == 0U)
       continue;
     eligible[eligible_cnt++] = i;
   }
@@ -1243,12 +1419,8 @@ void scene_fish_tank_update(float dt)
     g_sparkles[i].life -= dt;
   }
 
-  for (i = 0; i < CREATURE_COUNT; i++)
-  {
-    if ((g_species_mask & (uint32_t)g_creatures[i].species) == 0U)
-      continue;
+  for (i = 0; i < (int)g_active_count; i++)
     update_single_creature(&g_creatures[i], i, dt);
-  }
 }
 
 static void draw_food_pellet(uint16_t *fb, int cx, int cy, float br)
@@ -1279,7 +1451,7 @@ static void draw_food_pellet(uint16_t *fb, int cx, int cy, float br)
 void scene_fish_tank_render(void)
 {
   uint16_t *fb = display_get_framebuffer();
-  int order[CREATURE_COUNT];
+  int order[FISH_MAX_TOTAL];
   int i;
   int j;
 
@@ -1312,12 +1484,12 @@ void scene_fish_tank_render(void)
 
   draw_pixel_seaweed(fb, false);
 
-  for (i = 0; i < CREATURE_COUNT; i++)
+  for (i = 0; i < (int)g_active_count; i++)
     order[i] = i;
 
-  for (i = 0; i < CREATURE_COUNT - 1; i++)
+  for (i = 0; i < (int)g_active_count - 1; i++)
   {
-    for (j = i + 1; j < CREATURE_COUNT; j++)
+    for (j = i + 1; j < (int)g_active_count; j++)
     {
       if (g_creatures[order[j]].z > g_creatures[order[i]].z)
       {
@@ -1328,13 +1500,8 @@ void scene_fish_tank_render(void)
     }
   }
 
-  for (i = 0; i < CREATURE_COUNT; i++)
-  {
-    const SeaCreature *c = &g_creatures[order[i]];
-    if ((g_species_mask & (uint32_t)c->species) == 0U)
-      continue;
-    draw_pixel_creature(fb, c);
-  }
+  for (i = 0; i < (int)g_active_count; i++)
+    draw_pixel_creature(fb, &g_creatures[order[i]]);
 
   for (i = 0; i < MAX_FOOD; i++)
   {

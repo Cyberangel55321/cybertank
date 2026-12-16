@@ -134,6 +134,16 @@ void display_fill_rect(int x, int y, int w, int h, uint16_t color565)
   g_canvas.fillRect(x, y, w, h, color565);
 }
 
+void display_fill_round_rect(int x, int y, int w, int h, int r, uint16_t color565)
+{
+  g_canvas.fillRoundRect(x, y, w, h, r, color565);
+}
+
+void display_draw_round_rect(int x, int y, int w, int h, int r, uint16_t color565)
+{
+  g_canvas.drawRoundRect(x, y, w, h, r, color565);
+}
+
 void display_fill_circle(int x, int y, int r, uint16_t color565)
 {
   g_canvas.fillCircle(x, y, r, color565);
@@ -180,10 +190,46 @@ void display_draw_centered_text(const char *line1,
 
 void display_draw_small_text(int x, int y, const char *text, uint16_t text_color565)
 {
+  g_canvas.setFont(&fonts::Font0);
   g_canvas.setTextDatum(lgfx::top_left);
   g_canvas.setTextColor(text_color565);
   g_canvas.setTextSize(1);
   g_canvas.drawString(text, x, y);
+}
+
+void display_draw_utf8_text(int x,
+                            int y,
+                            const char *utf8,
+                            uint16_t text_color565,
+                            int clip_x,
+                            int clip_y,
+                            int clip_w,
+                            int clip_h)
+{
+  if (utf8 == NULL || utf8[0] == '\0')
+    return;
+
+  if (clip_w > 0 && clip_h > 0)
+    g_canvas.setClipRect(clip_x, clip_y, clip_w, clip_h);
+  else
+    g_canvas.clearClipRect();
+
+  g_canvas.setFont(&fonts::efontCN_16);
+  g_canvas.setTextDatum(lgfx::top_left);
+  g_canvas.setTextColor(text_color565);
+  g_canvas.setTextSize(1);
+  g_canvas.drawString(utf8, x, y);
+  g_canvas.clearClipRect();
+}
+
+int display_measure_utf8_width(const char *utf8)
+{
+  if (utf8 == NULL || utf8[0] == '\0')
+    return 0;
+
+  g_canvas.setFont(&fonts::efontCN_16);
+  g_canvas.setTextSize(1);
+  return (int)g_canvas.textWidth(utf8);
 }
 
 void display_flush(void)

@@ -12,6 +12,8 @@ extern "C"
 typedef struct
 {
   uint8_t scene_index;
+  uint8_t clock_theme;
+  uint8_t clock_mascots;
   bool mirror_enabled;
   uint8_t brightness;
   uint32_t feed_count;

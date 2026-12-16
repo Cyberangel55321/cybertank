@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>Wi-Fi 配网 · CyberTank S3</title>
+  <link rel="stylesheet" href="/vendor/dawn-base.css">
+  <link rel="stylesheet" href="/common/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="back-pill" href="/">← 返回主页</a>
+      <span class="muted">2.4GHz 网络设置</span>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>当前网络</h2>
+        <span id="curSig"></span>
+      </div>
+      <div style="font-size:16px;font-weight:650;margin-bottom:6px" id="curSsid">正在读取...</div>
+      <div class="muted" id="curMeta" style="margin-bottom:12px">--</div>
+      <div class="actions">
+        <button class="btn btn-coral" id="forgetBtn" type="button" onclick="forgetWifi()">忘记此网络</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>选取网络</h2>
+          <div class="muted" id="scanStatus">准备扫描...</div>
+        </div>
+        <button class="btn btn-sm btn-teal" type="button" onclick="startScan()">重新扫描</button>
+      </div>
+      <div id="scanList"></div>
+    </section>
+  </div>
+
+  <div class="modal-bg" id="passModal" onclick="if(event.target===this)closeModal()">
+    <div class="modal">
+      <h3 id="modalTitle">连接网络</h3>
+      <div class="muted" id="modalHint">输入密码</div>
+      <input id="wifiPass" type="password" placeholder="输入 Wi-Fi 密码">
+      <div class="actions">
+        <button class="btn" type="button" onclick="closeModal()">取消</button>
+        <button class="btn btn-primary" type="button" onclick="confirmConnect()">加入网络</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/common/common.js"></script>
+  <script src="/pages/wifi.js"></script>
+</body>
+</html>

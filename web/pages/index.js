@@ -1,10 +1,10 @@
 (() => {
-  const SCENE_NAMES = ["极夜圣诞树", "热带像素鱼缸", "全息时钟与天气"];
+  const SCENE_NAMES = ["极夜圣诞树", "热带像素鱼缸", "全息时钟与天气", "画廊"];
   let st = { scene: 0, mirror: 1, bright: 160, fps: 0, bars: 0 };
 
   function render() {
     CT.renderTelemetry(st);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const card = document.getElementById("card" + i);
       if (card) card.classList.toggle("active", st.scene === i);
     }

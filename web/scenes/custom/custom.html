@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>画廊 · CyberTank S3</title>
+  <link rel="stylesheet" href="/vendor/dawn-base.css">
+  <link rel="stylesheet" href="/common/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="back-pill" href="/">← 返回主页</a>
+      <a class="net-pill" href="/wifi">
+        <span id="topSig"></span>
+        <span id="netName">配网</span>
+      </a>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>上传图片 / GIF / 短视频</h2>
+        <span class="muted" id="diskStat">FFat --</span>
+      </div>
+
+      <div style="display:flex;justify-content:center;margin-bottom:14px">
+        <canvas id="previewCanvas" width="216" height="216"
+                style="width:184px;height:184px;border-radius:16px;background:#000;border:1px solid rgba(56,189,248,.35);box-shadow:0 0 24px rgba(56,189,248,.12)"></canvas>
+      </div>
+
+      <input id="fileInput" type="file" accept="image/*,video/*" style="display:none" onchange="onFilePicked(this.files[0])">
+
+      <div class="actions" style="margin-bottom:12px">
+        <button class="btn" type="button" onclick="document.getElementById('fileInput').click()">选择图片 / GIF / MP4</button>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <input id="animName" type="text" placeholder="英文/数字命名，如 spongebob"
+               style="flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid rgba(148,179,214,.18);background:#0d1119;color:#f1f5f9;font-size:13px">
+        <select id="fitMode" onchange="refreshPreview()"
+                style="padding:10px;border-radius:12px;border:1px solid rgba(148,179,214,.18);background:#0d1119;color:#f1f5f9;font-size:13px">
+          <option value="contain">完整留黑</option>
+          <option value="cover">铺满裁切</option>
+        </select>
+      </div>
+
+      <div class="slider-wrap" style="margin-bottom:12px">
+        <div class="slider-head">
+          <span class="muted">棱镜纯黑抠底阈值</span>
+          <span class="bright-val" id="blackVal">18</span>
+        </div>
+        <input id="blackRange" type="range" min="0" max="80" value="18"
+               oninput="document.getElementById('blackVal').textContent=this.value;refreshPreview()">
+      </div>
+
+      <div id="videoOpts" style="display:none;gap:10px;margin-bottom:12px">
+        <div style="flex:1">
+          <div class="muted" style="margin-bottom:4px">抽帧速率 (FPS)</div>
+          <select id="fpsSelect" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(148,179,214,.18);background:#0d1119;color:#f1f5f9;font-size:13px">
+            <option value="8">8 FPS (更省空间)</option>
+            <option value="12" selected>12 FPS (推荐)</option>
+            <option value="15">15 FPS (流畅)</option>
+            <option value="20">20 FPS (极速)</option>
+          </select>
+        </div>
+        <div style="flex:1">
+          <div class="muted" style="margin-bottom:4px">截取时长 (秒)</div>
+          <select id="durSelect" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(148,179,214,.18);background:#0d1119;color:#f1f5f9;font-size:13px">
+            <option value="2">前 2 秒</option>
+            <option value="4" selected>前 4 秒</option>
+            <option value="6">前 6 秒</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="muted" id="encodeInfo" style="margin-bottom:10px">请选择本地图片、GIF 或 MP4 短视频</div>
+
+      <div id="progWrap" style="display:none;height:7px;border-radius:999px;background:#1e2636;overflow:hidden;margin-bottom:12px">
+        <div id="progBar" style="width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#2dd4bf);transition:width .15s"></div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="uploadBtn" type="button" onclick="startConvertAndUpload()" disabled>转码并上传播放</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>已存全息动画</h2>
+        <button class="btn btn-sm btn-teal" type="button" onclick="loadList()">刷新列表</button>
+      </div>
+      <div class="scene-grid" id="fileList"></div>
+    </section>
+
+    <footer class="foot-bar">
+      <span id="hostAddr">http://192.168.4.1</span>
+      <span class="fps-chip" id="fpsVal">-- FPS</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/common/common.js"></script>
+  <script src="/scenes/custom/custom.js"></script>
+</body>
+</html>

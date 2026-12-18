@@ -213,7 +213,7 @@ static void render_empty_placeholder(void)
   display_draw_round_rect(cx - 24, cy - 22, 48, 44, 10, cyan);
   display_fill_triangle(cx - 8, cy - 10, cx - 8, cy + 10, cx + 12, cy, cyan);
 
-  display_draw_utf8_text(72, 126, "自定义画廊", white, SAFE_L, 120, SAFE_SIZE, 22);
+  display_draw_utf8_text(72, 126, "画廊", white, SAFE_L, 120, SAFE_SIZE, 22);
   display_draw_utf8_text(44, 150, "网页上传 图片/GIF/MP4", cyan, SAFE_L, 146, SAFE_SIZE, 22);
 
   fs_storage_get_stats(&tot_kb, &used_kb, &free_kb);

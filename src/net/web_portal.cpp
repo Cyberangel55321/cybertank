@@ -6,18 +6,23 @@
 #include "board_config.h"
 #include "core/app_state.h"
 #include "core/storage.h"
+#include "core/fs_storage.h"
 #include "drivers/display_driver.h"
 #include "net/wifi_driver.h"
 #include "net/time_weather.h"
 #include "scenes/scene_manager.h"
 #include "scenes/scene_fish_tank.h"
 #include "scenes/scene_clock.h"
+#include "scenes/scene_custom.h"
 #include "web_bundle.h"
 
 static WebServer g_server(WEB_SERVER_PORT);
 static bool g_started = false;
 static WifiScanEntry g_scan_cache[WIFI_SCAN_MAX_RESULTS];
 static int g_scan_count = 0;
+static bool g_upload_ok = false;
+static uint32_t g_upload_bytes = 0;
+static char g_upload_name[CTAN_NAME_MAX_LEN];
 
 static void send_gz(const char *mime, const uint8_t *data, size_t len)
 {
@@ -280,6 +285,145 @@ static void handle_api_weather_loc(void)
   send_state_json();
 }
 
+static void send_custom_list_json(void)
+{
+  FsFileEntry list[CTAN_MAX_FILES];
+  int count;
+  int i;
+  uint32_t tot_kb = 0;
+  uint32_t used_kb = 0;
+  uint32_t free_kb = 0;
+  char safe_active[CTAN_NAME_MAX_LEN * 2];
+  char buf[1536];
+  size_t pos = 0;
+
+  fs_storage_get_stats(&tot_kb, &used_kb, &free_kb);
+  count = fs_storage_list_ctan(list, CTAN_MAX_FILES);
+  json_escape(scene_custom_current_file(), safe_active, sizeof(safe_active));
+
+  pos += (size_t)snprintf(buf + pos, sizeof(buf) - pos,
+                          "{\"ready\":%s,\"total_kb\":%lu,\"used_kb\":%lu,\"free_kb\":%lu,"
+                          "\"active\":\"%s\",\"files\":[",
+                          fs_storage_is_ready() ? "true" : "false",
+                          (unsigned long)tot_kb,
+                          (unsigned long)used_kb,
+                          (unsigned long)free_kb,
+                          safe_active);
+
+  for (i = 0; i < count; i++)
+  {
+    char safe_name[CTAN_NAME_MAX_LEN * 2];
+    json_escape(list[i].name, safe_name, sizeof(safe_name));
+    pos += (size_t)snprintf(buf + pos, sizeof(buf) - pos,
+                            "%s{\"name\":\"%s\",\"size\":%lu}",
+                            (i == 0) ? "" : ",",
+                            safe_name,
+                            (unsigned long)list[i].size_bytes);
+    if (pos + 96 >= sizeof(buf))
+      break;
+  }
+  snprintf(buf + pos, sizeof(buf) - pos, "]}");
+  g_server.send(200, "application/json", buf);
+}
+
+static void handle_api_custom_select(void)
+{
+  AppState *state = app_state_get();
+  if (g_server.hasArg("name"))
+  {
+    String nm = g_server.arg("name");
+    if (scene_custom_select_file(nm.c_str()))
+    {
+      scene_manager_select(3);
+      state->scene_index = scene_manager_current_index();
+      storage_save_state(state);
+    }
+  }
+  send_custom_list_json();
+}
+
+static void handle_api_custom_delete(void)
+{
+  if (g_server.hasArg("name"))
+  {
+    String nm = g_server.arg("name");
+    bool was_active = (strcmp(nm.c_str(), scene_custom_current_file()) == 0);
+    if (fs_storage_delete_ctan(nm.c_str()) && was_active)
+      scene_custom_reload();
+  }
+  send_custom_list_json();
+}
+
+static void handle_api_custom_upload_data(void)
+{
+  HTTPUpload &up = g_server.upload();
+
+  if (up.status == UPLOAD_FILE_START)
+  {
+    const char *raw = up.filename.c_str();
+    const char *slash = strrchr(raw, '/');
+    const char *base = (slash != NULL) ? (slash + 1) : raw;
+    size_t len;
+
+    g_upload_ok = false;
+    g_upload_bytes = 0;
+    snprintf(g_upload_name, sizeof(g_upload_name), "%s", base);
+    len = strlen(g_upload_name);
+    if (len < 5 || strcmp(g_upload_name + len - 5, ".ctan") != 0)
+    {
+      if (len + 5 < sizeof(g_upload_name))
+        strcat(g_upload_name, ".ctan");
+      else
+        snprintf(g_upload_name, sizeof(g_upload_name), "anim.ctan");
+    }
+    g_upload_ok = fs_storage_write_begin(g_upload_name);
+  }
+  else if (up.status == UPLOAD_FILE_WRITE)
+  {
+    if (g_upload_ok)
+    {
+      if (g_upload_bytes + up.currentSize > CTAN_MAX_BYTES)
+        g_upload_ok = false;
+      else if (!fs_storage_write_chunk(up.buf, up.currentSize))
+        g_upload_ok = false;
+      else
+        g_upload_bytes += up.currentSize;
+    }
+  }
+  else if (up.status == UPLOAD_FILE_END)
+  {
+    fs_storage_write_end(g_upload_ok && g_upload_bytes > 16);
+  }
+  else if (up.status == UPLOAD_FILE_ABORTED)
+  {
+    g_upload_ok = false;
+    fs_storage_write_end(false);
+  }
+}
+
+static void handle_api_custom_upload_done(void)
+{
+  AppState *state = app_state_get();
+
+  if (!g_upload_ok || g_upload_bytes <= 16)
+  {
+    g_server.send(400, "application/json", "{\"ok\":false,\"err\":\"upload_failed\"}");
+    return;
+  }
+
+  if (scene_custom_select_file(g_upload_name))
+  {
+    scene_manager_select(3);
+    state->scene_index = scene_manager_current_index();
+    storage_save_state(state);
+    send_custom_list_json();
+    return;
+  }
+
+  fs_storage_delete_ctan(g_upload_name);
+  g_server.send(400, "application/json", "{\"ok\":false,\"err\":\"invalid_ctan\"}");
+}
+
 typedef struct
 {
   const char *uri;
@@ -301,9 +445,11 @@ static const WebAsset k_web_assets[] =
   {"/scenes/tree/tree.js",  "application/javascript; charset=utf-8", web_tree_js_gz,         web_tree_js_gz_len},
   {"/scenes/fish",          "text/html; charset=utf-8",              web_fish_html_gz,       web_fish_html_gz_len},
   {"/scenes/fish/fish.js",  "application/javascript; charset=utf-8", web_fish_js_gz,         web_fish_js_gz_len},
-  {"/scenes/clock",         "text/html; charset=utf-8",              web_clock_html_gz,      web_clock_html_gz_len},
-  {"/scenes/clock/clock.js","application/javascript; charset=utf-8", web_clock_js_gz,        web_clock_js_gz_len},
-  {"/assets/fish-icons.js", "application/javascript; charset=utf-8", web_fish_icons_js_gz,   web_fish_icons_js_gz_len}
+  {"/scenes/clock",            "text/html; charset=utf-8",              web_clock_html_gz,      web_clock_html_gz_len},
+  {"/scenes/clock/clock.js",   "application/javascript; charset=utf-8", web_clock_js_gz,        web_clock_js_gz_len},
+  {"/scenes/custom",           "text/html; charset=utf-8",              web_custom_html_gz,     web_custom_html_gz_len},
+  {"/scenes/custom/custom.js", "application/javascript; charset=utf-8", web_custom_js_gz,       web_custom_js_gz_len},
+  {"/assets/fish-icons.js",    "application/javascript; charset=utf-8", web_fish_icons_js_gz,   web_fish_icons_js_gz_len}
 };
 
 #define WEB_ASSET_COUNT  (sizeof(k_web_assets) / sizeof(k_web_assets[0]))
@@ -340,6 +486,10 @@ bool web_portal_init(void)
   g_server.on("/api/clock_mascots", HTTP_GET, handle_api_clock_mascots);
   g_server.on("/api/weather_sync", HTTP_GET, handle_api_weather_sync);
   g_server.on("/api/weather_loc", HTTP_GET, handle_api_weather_loc);
+  g_server.on("/api/custom_list", HTTP_GET, send_custom_list_json);
+  g_server.on("/api/custom_select", HTTP_GET, handle_api_custom_select);
+  g_server.on("/api/custom_delete", HTTP_GET, handle_api_custom_delete);
+  g_server.on("/api/custom_upload", HTTP_POST, handle_api_custom_upload_done, handle_api_custom_upload_data);
   g_server.onNotFound(handle_static_or_404);
 
   g_server.begin();

@@ -97,6 +97,8 @@ def build_bundle():
         ("web_fish_js_gz", os.path.join(PROJECT_DIR, "web", "scenes", "fish", "fish.js")),
         ("web_clock_html_gz", os.path.join(PROJECT_DIR, "web", "scenes", "clock", "clock.html")),
         ("web_clock_js_gz", os.path.join(PROJECT_DIR, "web", "scenes", "clock", "clock.js")),
+        ("web_custom_html_gz", os.path.join(PROJECT_DIR, "web", "scenes", "custom", "custom.html")),
+        ("web_custom_js_gz", os.path.join(PROJECT_DIR, "web", "scenes", "custom", "custom.js")),
         ("web_fish_icons_js_gz", FISH_ICONS_JS),
     ]
 

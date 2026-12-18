@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "board_config.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -18,6 +19,7 @@ typedef struct
   uint8_t brightness;
   uint32_t feed_count;
   float fps;
+  char custom_name[CTAN_NAME_MAX_LEN];
 } AppState;
 
 void app_state_init_defaults(AppState *state);

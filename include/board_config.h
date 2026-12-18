@@ -80,4 +80,9 @@
 #define WEATHER_DEFAULT_LAT       30.2741f
 #define WEATHER_DEFAULT_LON       120.1551f
 
+#define CTAN_DIR                  "/ctan"
+#define CTAN_MAX_FILES            16
+#define CTAN_NAME_MAX_LEN         32
+#define CTAN_MAX_BYTES            (4UL * 1024UL * 1024UL)
+
 #endif

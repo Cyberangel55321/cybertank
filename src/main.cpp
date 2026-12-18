@@ -3,6 +3,7 @@
 #include "board_config.h"
 #include "core/app_state.h"
 #include "core/storage.h"
+#include "core/fs_storage.h"
 #include "drivers/display_driver.h"
 #include "drivers/button_driver.h"
 #include "net/wifi_driver.h"
@@ -68,6 +69,27 @@ static void print_weather_status(void)
                 state->fps);
 }
 
+static void print_ffat_status(void)
+{
+  uint32_t tot = 0;
+  uint32_t used = 0;
+  uint32_t free_kb = 0;
+  FsFileEntry list[CTAN_MAX_FILES];
+  int count;
+  int i;
+
+  fs_storage_get_stats(&tot, &used, &free_kb);
+  count = fs_storage_list_ctan(list, CTAN_MAX_FILES);
+  Serial.printf("[S5.1] FFat=%s | Total=%luKB Used=%luKB Free=%luKB | CTAN=%d\n",
+                fs_storage_is_ready() ? "OK" : "FAIL",
+                (unsigned long)tot,
+                (unsigned long)used,
+                (unsigned long)free_kb,
+                count);
+  for (i = 0; i < count; i++)
+    Serial.printf("  - %s (%lu bytes)\n", list[i].name, (unsigned long)list[i].size_bytes);
+}
+
 static void handle_serial_command(char *line)
 {
   char *arg1;
@@ -76,6 +98,12 @@ static void handle_serial_command(char *line)
   if (strcmp(line, "wifi") == 0)
   {
     print_wifi_status();
+    return;
+  }
+
+  if (strcmp(line, "ffat") == 0)
+  {
+    print_ffat_status();
     return;
   }
 
@@ -187,6 +215,11 @@ void setup(void)
     storage_load_state(state);
   else
     Serial.println("[WARN] NVS storage_init() failed, using defaults");
+
+  if (!fs_storage_init())
+    Serial.println("[WARN] FFat fs_storage_init() failed");
+  else
+    print_ffat_status();
 
   if (!display_init())
   {

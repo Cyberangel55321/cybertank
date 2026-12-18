@@ -6,6 +6,7 @@
 #define KEY_SCENE       "scene"
 #define KEY_CLOCK_THEME "c_theme"
 #define KEY_CLOCK_PETS  "c_pets"
+#define KEY_CUSTOM_NAME "c_file"
 #define KEY_MIRROR      "mirror"
 #define KEY_BRIGHTNESS  "bright"
 #define KEY_WIFI_SSID   "w_ssid"
@@ -33,6 +34,7 @@ void storage_load_state(AppState *state)
   state->clock_mascots = g_prefs.getUChar(KEY_CLOCK_PETS, state->clock_mascots);
   state->mirror_enabled = g_prefs.getBool(KEY_MIRROR, state->mirror_enabled);
   state->brightness = g_prefs.getUChar(KEY_BRIGHTNESS, state->brightness);
+  g_prefs.getString(KEY_CUSTOM_NAME, state->custom_name, sizeof(state->custom_name));
 }
 
 void storage_save_state(const AppState *state)
@@ -45,6 +47,7 @@ void storage_save_state(const AppState *state)
   g_prefs.putUChar(KEY_CLOCK_PETS, state->clock_mascots);
   g_prefs.putBool(KEY_MIRROR, state->mirror_enabled);
   g_prefs.putUChar(KEY_BRIGHTNESS, state->brightness);
+  g_prefs.putString(KEY_CUSTOM_NAME, state->custom_name);
 }
 
 bool storage_load_wifi(char *ssid, size_t ssid_len, char *pass, size_t pass_len)

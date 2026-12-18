@@ -7,12 +7,14 @@
 #include "scenes/scene_3d_tree.h"
 #include "scenes/scene_fish_tank.h"
 #include "scenes/scene_clock.h"
+#include "scenes/scene_custom.h"
 
 static const SceneDesc k_scenes[] =
 {
   {"3D TREE",  scene_3d_tree_enter,   scene_3d_tree_update,   scene_3d_tree_render,   scene_3d_tree_feed},
   {"3D FISH",  scene_fish_tank_enter, scene_fish_tank_update, scene_fish_tank_render, scene_fish_tank_feed},
   {"CLOCK",    scene_clock_enter,     scene_clock_update,     scene_clock_render,     scene_clock_feed},
+  {"CUSTOM",   scene_custom_enter,    scene_custom_update,    scene_custom_render,    scene_custom_feed},
 };
 
 #define SCENE_COUNT  ((uint8_t)(sizeof(k_scenes) / sizeof(k_scenes[0])))

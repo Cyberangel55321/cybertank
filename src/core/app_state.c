@@ -13,6 +13,7 @@ void app_state_init_defaults(AppState *state)
   state->brightness = TFT_BL_DEFAULT_BRIGHTNESS;
   state->feed_count = 0;
   state->fps = 0.0f;
+  state->custom_name[0] = '\0';
 }
 
 AppState *app_state_get(void)

@@ -48,6 +48,13 @@ void display_draw_utf8_text(int x,
 int display_measure_utf8_width(const char *utf8);
 void display_flush(void);
 uint16_t *display_get_framebuffer(void);
+void display_enter_direct_mode(void);
+bool display_exit_direct_mode(void);
+void display_draw_ota_direct(uint8_t percent,
+                             const char *title,
+                             const char *sub,
+                             const char *ver,
+                             uint8_t tone);
 
 #ifdef __cplusplus
 }

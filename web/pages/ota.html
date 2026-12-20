@@ -22,37 +22,43 @@
         <h2>当前系统状态</h2>
         <span class="fps-chip" id="curFw">v--</span>
       </div>
-      <div class="muted" id="slotInfo" style="line-height:1.7">
+      <div class="muted" id="slotInfo" style="line-height:1.6">
         正在读取分区信息...
       </div>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <h2>在线检查更新</h2>
-        <span class="muted">GitHub Pages</span>
+        <h2>检查更新</h2>
+        <button class="btn btn-sm btn-teal" id="checkBtn" type="button" onclick="checkRemote()">检查更新</button>
       </div>
-      <div class="muted" style="line-height:1.65">
-        将在下一步 S6.2 接入自动拉取远端 version.json 与一键 HTTPS 远程升级。
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <span style="font-size:15px;font-weight:650" id="remoteVerText">点击右上角检查更新</span>
+        <span class="fps-chip" id="remoteBadge" style="display:none">--</span>
+      </div>
+      <div class="muted" id="remoteInfo" style="display:none;line-height:1.6;margin-bottom:10px"></div>
+      <div id="remoteProgWrap" style="display:none;height:8px;border-radius:999px;background:#1e2636;overflow:hidden;margin-bottom:12px">
+        <div id="remoteProgBar" style="width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#2dd4bf);transition:width .15s"></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" id="remoteUpBtn" type="button" onclick="startRemoteOta(false)" style="display:none">立即升级</button>
+        <button class="btn" id="remoteForceBtn" type="button" onclick="startRemoteOta(true)" style="display:none">重刷此版本</button>
       </div>
     </section>
 
     <section class="card">
       <div class="card-head">
         <h2>本地固件升级</h2>
-        <span class="muted">支持 firmware.bin</span>
       </div>
 
       <input id="binInput" type="file" accept=".bin,application/octet-stream" style="display:none"
              onchange="onBinPicked(this.files[0])">
 
-      <div class="actions" style="margin-bottom:12px">
-        <button class="btn" id="pickBtn" type="button" onclick="document.getElementById('binInput').click()">选择 firmware.bin</button>
+      <div class="actions" style="margin-bottom:10px">
+        <button class="btn" id="pickBtn" type="button" onclick="document.getElementById('binInput').click()">选择固件</button>
       </div>
 
-      <div class="muted" id="binInfo" style="margin-bottom:10px">
-        升级期间将自动冻结场景与读写操作，若中途断网将无损恢复原系统。
-      </div>
+      <div class="muted" id="binInfo" style="display:none;margin-bottom:10px"></div>
 
       <div id="otaProgWrap" style="display:none;height:8px;border-radius:999px;background:#1e2636;overflow:hidden;margin-bottom:12px">
         <div id="otaProgBar" style="width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#2dd4bf);transition:width .15s"></div>

@@ -243,3 +243,86 @@ uint16_t *display_get_framebuffer(void)
 {
   return (uint16_t *)g_canvas.getBuffer();
 }
+
+void display_enter_direct_mode(void)
+{
+  g_canvas.deleteSprite();
+}
+
+bool display_exit_direct_mode(void)
+{
+  if (g_canvas.getBuffer() != NULL)
+    return true;
+  return init_canvas_buffer();
+}
+
+static void draw_lcd_centered_utf8(int y, const char *text, uint16_t col)
+{
+  int safe_l = PRISM_SAFE_MARGIN_PX;
+  int safe_size = SCREEN_WIDTH - PRISM_SAFE_MARGIN_PX * 2;
+  int w;
+  int x;
+
+  if (text == NULL || text[0] == '\0')
+    return;
+
+  g_lcd.setFont(&fonts::efontCN_16);
+  g_lcd.setTextSize(1);
+  w = (int)g_lcd.textWidth(text);
+  x = safe_l + (safe_size - w) / 2;
+  if (x < safe_l + 4)
+    x = safe_l + 4;
+
+  g_lcd.setClipRect(safe_l + 2, y - 2, safe_size - 4, 22);
+  g_lcd.setTextDatum(lgfx::top_left);
+  g_lcd.setTextColor(col, COLOR_BLACK);
+  g_lcd.drawString(text, x, y);
+  g_lcd.clearClipRect();
+}
+
+void display_draw_ota_direct(uint8_t percent,
+                             const char *title,
+                             const char *sub,
+                             const char *ver,
+                             uint8_t tone)
+{
+  int safe_l = PRISM_SAFE_MARGIN_PX;
+  int safe_t = PRISM_SAFE_MARGIN_PX;
+  int safe_size = SCREEN_WIDTH - PRISM_SAFE_MARGIN_PX * 2;
+  uint16_t accent = display_rgb565(56, 189, 248);
+  uint16_t ok_col = display_rgb565(45, 212, 191);
+  uint16_t err_col = display_rgb565(251, 113, 133);
+  uint16_t dim = display_rgb565(28, 46, 68);
+  uint16_t track = display_rgb565(20, 30, 44);
+  uint16_t white = display_rgb565(242, 248, 255);
+  uint16_t muted = display_rgb565(132, 154, 180);
+  uint16_t bar_col = accent;
+  int bar_x = safe_l + 24;
+  int bar_y = 116;
+  int bar_w = safe_size - 48;
+  int bar_h = 14;
+  int fill_w;
+
+  if (tone == 1)
+    bar_col = ok_col;
+  else if (tone == 2)
+    bar_col = err_col;
+
+  g_lcd.startWrite();
+  g_lcd.fillScreen(COLOR_BLACK);
+  g_lcd.drawRoundRect(safe_l + 4, safe_t + 4, safe_size - 8, safe_size - 8, 12, dim);
+
+  draw_lcd_centered_utf8(82, title, white);
+
+  g_lcd.fillRoundRect(bar_x, bar_y, bar_w, bar_h, 7, track);
+  g_lcd.drawRoundRect(bar_x, bar_y, bar_w, bar_h, 7, dim);
+  fill_w = (int)((uint32_t)(bar_w - 4) * (uint32_t)percent / 100U);
+  if (fill_w < 6 && percent > 0)
+    fill_w = 6;
+  if (fill_w > 0)
+    g_lcd.fillRoundRect(bar_x + 2, bar_y + 2, fill_w, bar_h - 4, 5, bar_col);
+
+  draw_lcd_centered_utf8(146, sub, (tone == 2) ? err_col : accent);
+  draw_lcd_centered_utf8(184, ver, muted);
+  g_lcd.endWrite();
+}

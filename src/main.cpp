@@ -93,16 +93,18 @@ static void print_ffat_status(void)
 
 static void print_ota_status(void)
 {
-  const OtaStatus *o = ota_manager_get_status();
+  OtaStatus o;
 
-  Serial.printf("[S6.1] OTA=%s | FW=v%s | Active=%s | Next=%s | Progress=%u%% (%lu/%lu)\n",
-                ota_manager_state_name(o->state),
+  ota_manager_get_status_copy(&o);
+  Serial.printf("[S6.2] OTA=%s | FW=v%s | Active=%s | Next=%s | Progress=%u%% | Check=%s (remote=%s, upd=%d)\n",
+                ota_manager_state_name(o.state),
                 FW_VERSION,
-                o->active_slot,
-                o->target_slot,
-                (unsigned int)o->percent,
-                (unsigned long)o->written_bytes,
-                (unsigned long)o->total_bytes);
+                o.active_slot,
+                o.target_slot,
+                (unsigned int)o.percent,
+                ota_manager_check_name(o.check_state),
+                (o.remote_version[0] != '\0') ? o.remote_version : "-",
+                o.has_update ? 1 : 0);
 }
 
 static void handle_serial_command(char *line)
@@ -119,6 +121,15 @@ static void handle_serial_command(char *line)
   if (strcmp(line, "ota") == 0)
   {
     print_ota_status();
+    return;
+  }
+
+  if (strcmp(line, "ota check") == 0)
+  {
+    if (ota_manager_check_remote())
+      Serial.println("[S6.2] Checking GitHub Pages version.json...");
+    else
+      Serial.println("[S6.2] Cannot start check (check WiFi/OTA state)");
     return;
   }
 

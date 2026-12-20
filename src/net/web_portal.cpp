@@ -408,23 +408,53 @@ static void handle_api_custom_upload_data(void)
 
 static void send_ota_status_json(void)
 {
-  const OtaStatus *o = ota_manager_get_status();
+  OtaStatus o;
   char safe_msg[96];
-  char buf[320];
+  char safe_cmsg[96];
+  char safe_notes[192];
+  char buf[768];
 
-  json_escape(o->message, safe_msg, sizeof(safe_msg));
+  ota_manager_get_status_copy(&o);
+  json_escape(o.message, safe_msg, sizeof(safe_msg));
+  json_escape(o.check_msg, safe_cmsg, sizeof(safe_cmsg));
+  json_escape(o.remote_notes, safe_notes, sizeof(safe_notes));
   snprintf(buf, sizeof(buf),
            "{\"fw\":\"%s\",\"active_slot\":\"%s\",\"target_slot\":\"%s\","
-           "\"state\":\"%s\",\"percent\":%u,\"written\":%lu,\"total\":%lu,\"msg\":\"%s\"}",
+           "\"state\":\"%s\",\"percent\":%u,\"written\":%lu,\"total\":%lu,\"msg\":\"%s\","
+           "\"check_state\":\"%s\",\"has_update\":%s,\"remote_ver\":\"%s\","
+           "\"remote_notes\":\"%s\",\"has_md5\":%s,\"check_msg\":\"%s\"}",
            FW_VERSION,
-           o->active_slot,
-           o->target_slot,
-           ota_manager_state_name(o->state),
-           (unsigned int)o->percent,
-           (unsigned long)o->written_bytes,
-           (unsigned long)o->total_bytes,
-           safe_msg);
+           o.active_slot,
+           o.target_slot,
+           ota_manager_state_name(o.state),
+           (unsigned int)o.percent,
+           (unsigned long)o.written_bytes,
+           (unsigned long)o.total_bytes,
+           safe_msg,
+           ota_manager_check_name(o.check_state),
+           o.has_update ? "true" : "false",
+           o.remote_version,
+           safe_notes,
+           (strlen(o.remote_md5) == 32) ? "true" : "false",
+           safe_cmsg);
   g_server.send(200, "application/json", buf);
+}
+
+static void handle_api_ota_check(void)
+{
+  ota_manager_check_remote();
+  send_ota_status_json();
+}
+
+static void handle_api_ota_remote_start(void)
+{
+  bool force = g_server.hasArg("force") && (atoi(g_server.arg("force").c_str()) != 0);
+  if (!ota_manager_start_remote(force))
+  {
+    g_server.send(400, "application/json", "{\"ok\":false,\"msg\":\"无法启动远程升级，请先检查更新并确认 Wi-Fi 已连接\"}");
+    return;
+  }
+  send_ota_status_json();
 }
 
 static void handle_api_ota_upload_data(void)
@@ -559,6 +589,8 @@ bool web_portal_init(void)
   g_server.on("/api/custom_delete", HTTP_GET, handle_api_custom_delete);
   g_server.on("/api/custom_upload", HTTP_POST, handle_api_custom_upload_done, handle_api_custom_upload_data);
   g_server.on("/api/ota_status", HTTP_GET, send_ota_status_json);
+  g_server.on("/api/ota_check", HTTP_GET, handle_api_ota_check);
+  g_server.on("/api/ota_remote_start", HTTP_POST, handle_api_ota_remote_start);
   g_server.on("/api/ota_upload", HTTP_POST, handle_api_ota_upload_done, handle_api_ota_upload_data);
   g_server.onNotFound(handle_static_or_404);
 

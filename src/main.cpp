@@ -8,6 +8,7 @@
 #include "drivers/button_driver.h"
 #include "net/wifi_driver.h"
 #include "net/time_weather.h"
+#include "net/ota_manager.h"
 #include "net/web_portal.h"
 #include "scenes/scene_manager.h"
 
@@ -90,6 +91,20 @@ static void print_ffat_status(void)
     Serial.printf("  - %s (%lu bytes)\n", list[i].name, (unsigned long)list[i].size_bytes);
 }
 
+static void print_ota_status(void)
+{
+  const OtaStatus *o = ota_manager_get_status();
+
+  Serial.printf("[S6.1] OTA=%s | FW=v%s | Active=%s | Next=%s | Progress=%u%% (%lu/%lu)\n",
+                ota_manager_state_name(o->state),
+                FW_VERSION,
+                o->active_slot,
+                o->target_slot,
+                (unsigned int)o->percent,
+                (unsigned long)o->written_bytes,
+                (unsigned long)o->total_bytes);
+}
+
 static void handle_serial_command(char *line)
 {
   char *arg1;
@@ -98,6 +113,12 @@ static void handle_serial_command(char *line)
   if (strcmp(line, "wifi") == 0)
   {
     print_wifi_status();
+    return;
+  }
+
+  if (strcmp(line, "ota") == 0)
+  {
+    print_ota_status();
     return;
   }
 
@@ -233,6 +254,7 @@ void setup(void)
   display_set_brightness(state->brightness);
   button_init();
   wifi_driver_init();
+  ota_manager_init();
   time_weather_init();
   web_portal_init();
   scene_manager_init(state->scene_index);
@@ -243,6 +265,7 @@ void setup(void)
                 scene_manager_current_name(),
                 state->mirror_enabled ? 1 : 0,
                 (unsigned int)state->brightness);
+  print_ota_status();
   print_wifi_status();
   Serial.printf("[S4.2] Web UI ready: http://%u.%u.%u.%u or http://%s.local\n",
                 WIFI_AP_IP_0, WIFI_AP_IP_1, WIFI_AP_IP_2, WIFI_AP_IP_3,
@@ -260,14 +283,19 @@ void loop(void)
   float dt;
   ButtonEvent event;
 
+  poll_serial_commands();
+  ota_manager_poll(now_ms);
+  web_portal_poll();
+
+  if (ota_manager_is_active())
+    return;
+
   event = button_poll(now_ms);
   if (event != BTN_EVENT_NONE)
     handle_button_event(event);
 
-  poll_serial_commands();
   if (wifi_driver_poll(now_ms))
     print_wifi_status();
-  web_portal_poll();
 
   now_us = micros();
   elapsed_us = now_us - g_last_frame_us;

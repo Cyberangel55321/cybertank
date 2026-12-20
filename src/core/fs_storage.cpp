@@ -3,6 +3,7 @@
 #include <FFat.h>
 #include <stdio.h>
 #include <string.h>
+#include "net/ota_manager.h"
 
 static bool g_fs_ready = false;
 static File g_upload_file;
@@ -164,7 +165,7 @@ bool fs_storage_delete_ctan(const char *name)
 {
   char path[64];
 
-  if (!g_fs_ready || !build_ctan_path(name, path, sizeof(path)))
+  if (!g_fs_ready || ota_manager_is_active() || !build_ctan_path(name, path, sizeof(path)))
     return false;
 
   if (!FFat.exists(path))
@@ -175,7 +176,7 @@ bool fs_storage_delete_ctan(const char *name)
 
 bool fs_storage_write_begin(const char *name)
 {
-  if (!g_fs_ready)
+  if (!g_fs_ready || ota_manager_is_active())
     return false;
 
   if (g_upload_file)
@@ -190,7 +191,7 @@ bool fs_storage_write_begin(const char *name)
 
 bool fs_storage_write_chunk(const uint8_t *data, size_t len)
 {
-  if (!g_upload_file || data == NULL)
+  if (!g_upload_file || data == NULL || ota_manager_is_active())
     return false;
   if (len == 0)
     return true;

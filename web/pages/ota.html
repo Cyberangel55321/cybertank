@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>固件升级 · CyberTank S3</title>
+  <link rel="stylesheet" href="/vendor/dawn-base.css">
+  <link rel="stylesheet" href="/common/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="back-pill" href="/">← 返回主页</a>
+      <a class="net-pill" href="/wifi">
+        <span id="topSig"></span>
+        <span id="netName">配网</span>
+      </a>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>当前系统状态</h2>
+        <span class="fps-chip" id="curFw">v--</span>
+      </div>
+      <div class="muted" id="slotInfo" style="line-height:1.7">
+        正在读取分区信息...
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>在线检查更新</h2>
+        <span class="muted">GitHub Pages</span>
+      </div>
+      <div class="muted" style="line-height:1.65">
+        将在下一步 S6.2 接入自动拉取远端 version.json 与一键 HTTPS 远程升级。
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>本地固件升级</h2>
+        <span class="muted">支持 firmware.bin</span>
+      </div>
+
+      <input id="binInput" type="file" accept=".bin,application/octet-stream" style="display:none"
+             onchange="onBinPicked(this.files[0])">
+
+      <div class="actions" style="margin-bottom:12px">
+        <button class="btn" id="pickBtn" type="button" onclick="document.getElementById('binInput').click()">选择 firmware.bin</button>
+      </div>
+
+      <div class="muted" id="binInfo" style="margin-bottom:10px">
+        升级期间将自动冻结场景与读写操作，若中途断网将无损恢复原系统。
+      </div>
+
+      <div id="otaProgWrap" style="display:none;height:8px;border-radius:999px;background:#1e2636;overflow:hidden;margin-bottom:12px">
+        <div id="otaProgBar" style="width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#2dd4bf);transition:width .15s"></div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="startBtn" type="button" onclick="startLocalOta()" disabled>开始写入升级</button>
+      </div>
+    </section>
+
+    <footer class="foot-bar">
+      <span id="hostAddr">http://192.168.4.1</span>
+      <span class="fps-chip" id="fpsVal">-- FPS</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/common/common.js"></script>
+  <script src="/pages/ota.js"></script>
+</body>
+</html>

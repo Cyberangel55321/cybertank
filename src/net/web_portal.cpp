@@ -10,6 +10,7 @@
 #include "drivers/display_driver.h"
 #include "net/wifi_driver.h"
 #include "net/time_weather.h"
+#include "net/ota_manager.h"
 #include "scenes/scene_manager.h"
 #include "scenes/scene_fish_tank.h"
 #include "scenes/scene_clock.h"
@@ -23,6 +24,7 @@ static int g_scan_count = 0;
 static bool g_upload_ok = false;
 static uint32_t g_upload_bytes = 0;
 static char g_upload_name[CTAN_NAME_MAX_LEN];
+static bool g_ota_upload_ok = false;
 
 static void send_gz(const char *mime, const uint8_t *data, size_t len)
 {
@@ -57,6 +59,7 @@ static void send_state_json(void)
 {
   AppState *state = app_state_get();
   const WifiInfo *w = wifi_driver_get_info();
+  const OtaStatus *o = ota_manager_get_status();
   WeatherSnapshot ws;
   char safe_ssid[WIFI_SSID_MAX_LEN * 2];
   char safe_city[WEATHER_CITY_MAX_LEN * 2];
@@ -82,7 +85,7 @@ static void send_state_json(void)
            "\"counts\":%s,\"total\":%u,\"max_per\":%u,\"max_total\":%u,"
            "\"city\":\"%s\",\"manual_loc\":%u,\"temp\":%.1f,\"hum\":%u,\"weather_ok\":%u,"
            "\"bars\":%u,\"ap_ip\":\"%s\",\"sta_ip\":\"%s\",\"sta_ssid\":\"%s\","
-           "\"sta_status\":\"%s\",\"mdns\":\"%s.local\"}",
+           "\"sta_status\":\"%s\",\"mdns\":\"%s.local\",\"fw\":\"%s\",\"slot\":\"%s\"}",
            (unsigned int)state->scene_index,
            (unsigned int)scene_clock_get_theme(),
            (unsigned int)scene_clock_get_mascots(),
@@ -104,7 +107,9 @@ static void send_state_json(void)
            w->sta_ip,
            safe_ssid,
            wifi_driver_status_name(w->sta_status),
-           WIFI_MDNS_HOST);
+           WIFI_MDNS_HOST,
+           FW_VERSION,
+           o->active_slot);
 
   g_server.send(200, "application/json", buf);
 }
@@ -401,6 +406,67 @@ static void handle_api_custom_upload_data(void)
   }
 }
 
+static void send_ota_status_json(void)
+{
+  const OtaStatus *o = ota_manager_get_status();
+  char safe_msg[96];
+  char buf[320];
+
+  json_escape(o->message, safe_msg, sizeof(safe_msg));
+  snprintf(buf, sizeof(buf),
+           "{\"fw\":\"%s\",\"active_slot\":\"%s\",\"target_slot\":\"%s\","
+           "\"state\":\"%s\",\"percent\":%u,\"written\":%lu,\"total\":%lu,\"msg\":\"%s\"}",
+           FW_VERSION,
+           o->active_slot,
+           o->target_slot,
+           ota_manager_state_name(o->state),
+           (unsigned int)o->percent,
+           (unsigned long)o->written_bytes,
+           (unsigned long)o->total_bytes,
+           safe_msg);
+  g_server.send(200, "application/json", buf);
+}
+
+static void handle_api_ota_upload_data(void)
+{
+  HTTPUpload &up = g_server.upload();
+
+  if (up.status == UPLOAD_FILE_START)
+  {
+    uint32_t total = 0;
+    if (g_server.hasArg("size"))
+      total = (uint32_t)strtoul(g_server.arg("size").c_str(), NULL, 10);
+    g_ota_upload_ok = ota_manager_begin_upload(total);
+  }
+  else if (up.status == UPLOAD_FILE_WRITE)
+  {
+    if (g_ota_upload_ok && !ota_manager_write_chunk(up.buf, up.currentSize))
+      g_ota_upload_ok = false;
+  }
+  else if (up.status == UPLOAD_FILE_END)
+  {
+    if (g_ota_upload_ok)
+      g_ota_upload_ok = ota_manager_finish_upload();
+    else if (ota_manager_is_active())
+      ota_manager_abort("传输中断");
+  }
+  else if (up.status == UPLOAD_FILE_ABORTED)
+  {
+    g_ota_upload_ok = false;
+    ota_manager_abort("连接已中断");
+  }
+}
+
+static void handle_api_ota_upload_done(void)
+{
+  if (!g_ota_upload_ok)
+  {
+    g_server.send(500, "application/json", "{\"ok\":false,\"msg\":\"OTA 升级失败，已恢复原系统\"}");
+    return;
+  }
+  g_server.send(200, "application/json", "{\"ok\":true,\"msg\":\"升级成功，设备即将重启\"}");
+}
+
 static void handle_api_custom_upload_done(void)
 {
   AppState *state = app_state_get();
@@ -436,8 +502,10 @@ static const WebAsset k_web_assets[] =
 {
   {"/",                     "text/html; charset=utf-8",              web_index_html_gz,      web_index_html_gz_len},
   {"/pages/index.js",       "application/javascript; charset=utf-8", web_index_js_gz,        web_index_js_gz_len},
-  {"/wifi",                 "text/html; charset=utf-8",              web_wifi_html_gz,       web_wifi_html_gz_len},
-  {"/pages/wifi.js",        "application/javascript; charset=utf-8", web_wifi_js_gz,         web_wifi_js_gz_len},
+  {"/wifi",                    "text/html; charset=utf-8",              web_wifi_html_gz,       web_wifi_html_gz_len},
+  {"/pages/wifi.js",           "application/javascript; charset=utf-8", web_wifi_js_gz,         web_wifi_js_gz_len},
+  {"/ota",                     "text/html; charset=utf-8",              web_ota_html_gz,        web_ota_html_gz_len},
+  {"/pages/ota.js",            "application/javascript; charset=utf-8", web_ota_js_gz,          web_ota_js_gz_len},
   {"/vendor/dawn-base.css", "text/css; charset=utf-8",               web_dawn_base_css_gz,   web_dawn_base_css_gz_len},
   {"/common/app.css",       "text/css; charset=utf-8",               web_app_css_gz,         web_app_css_gz_len},
   {"/common/common.js",     "application/javascript; charset=utf-8", web_common_js_gz,       web_common_js_gz_len},
@@ -490,6 +558,8 @@ bool web_portal_init(void)
   g_server.on("/api/custom_select", HTTP_GET, handle_api_custom_select);
   g_server.on("/api/custom_delete", HTTP_GET, handle_api_custom_delete);
   g_server.on("/api/custom_upload", HTTP_POST, handle_api_custom_upload_done, handle_api_custom_upload_data);
+  g_server.on("/api/ota_status", HTTP_GET, send_ota_status_json);
+  g_server.on("/api/ota_upload", HTTP_POST, handle_api_ota_upload_done, handle_api_ota_upload_data);
   g_server.onNotFound(handle_static_or_404);
 
   g_server.begin();

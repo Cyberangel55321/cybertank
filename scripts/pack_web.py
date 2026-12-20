@@ -88,6 +88,8 @@ def build_bundle():
         ("web_index_js_gz", os.path.join(PROJECT_DIR, "web", "pages", "index.js")),
         ("web_wifi_html_gz", os.path.join(PROJECT_DIR, "web", "pages", "wifi.html")),
         ("web_wifi_js_gz", os.path.join(PROJECT_DIR, "web", "pages", "wifi.js")),
+        ("web_ota_html_gz", os.path.join(PROJECT_DIR, "web", "pages", "ota.html")),
+        ("web_ota_js_gz", os.path.join(PROJECT_DIR, "web", "pages", "ota.js")),
         ("web_dawn_base_css_gz", DAWN_BASE_CSS),
         ("web_app_css_gz", os.path.join(PROJECT_DIR, "web", "common", "app.css")),
         ("web_common_js_gz", os.path.join(PROJECT_DIR, "web", "common", "common.js")),

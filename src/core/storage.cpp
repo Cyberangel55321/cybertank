@@ -1,6 +1,7 @@
 #include "core/storage.h"
 
 #include <Preferences.h>
+#include "net/ota_manager.h"
 
 #define NVS_NAMESPACE   "cybertank"
 #define KEY_SCENE       "scene"
@@ -39,7 +40,7 @@ void storage_load_state(AppState *state)
 
 void storage_save_state(const AppState *state)
 {
-  if (!g_ready || state == NULL)
+  if (!g_ready || state == NULL || ota_manager_is_active())
     return;
 
   g_prefs.putUChar(KEY_SCENE, state->scene_index);
@@ -69,7 +70,7 @@ bool storage_load_wifi(char *ssid, size_t ssid_len, char *pass, size_t pass_len)
 
 void storage_save_wifi(const char *ssid, const char *pass)
 {
-  if (!g_ready || ssid == NULL)
+  if (!g_ready || ssid == NULL || ota_manager_is_active())
     return;
 
   g_prefs.putString(KEY_WIFI_SSID, ssid);
@@ -78,7 +79,7 @@ void storage_save_wifi(const char *ssid, const char *pass)
 
 void storage_clear_wifi(void)
 {
-  if (!g_ready)
+  if (!g_ready || ota_manager_is_active())
     return;
 
   g_prefs.remove(KEY_WIFI_SSID);
@@ -104,7 +105,7 @@ bool storage_load_location(char *city, size_t city_len, float *lat, float *lon)
 
 void storage_save_location(const char *city, float lat, float lon)
 {
-  if (!g_ready || city == NULL || city[0] == '\0')
+  if (!g_ready || city == NULL || city[0] == '\0' || ota_manager_is_active())
     return;
 
   g_prefs.putString(KEY_LOC_CITY, city);
@@ -114,7 +115,7 @@ void storage_save_location(const char *city, float lat, float lon)
 
 void storage_clear_location(void)
 {
-  if (!g_ready)
+  if (!g_ready || ota_manager_is_active())
     return;
 
   g_prefs.remove(KEY_LOC_CITY);
@@ -124,7 +125,7 @@ void storage_clear_location(void)
 
 void storage_reset_all(void)
 {
-  if (!g_ready)
+  if (!g_ready || ota_manager_is_active())
     return;
 
   g_prefs.clear();

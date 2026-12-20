@@ -134,6 +134,11 @@ void scene_custom_reload(void)
   auto_pick_and_load();
 }
 
+void scene_custom_release_buffer(void)
+{
+  unload_ctan();
+}
+
 bool scene_custom_select_file(const char *name)
 {
   AppState *state = app_state_get();

@@ -11,6 +11,10 @@
     document.getElementById("brightVal").textContent = st.bright;
     document.getElementById("brightRange").value = st.bright;
     document.getElementById("mirrorToggle").classList.toggle("on", !!st.mirror);
+    const fw = document.getElementById("fwBadge");
+    if (fw && st.fw) fw.textContent = "v" + st.fw;
+    const sm = document.getElementById("slotMeta");
+    if (sm && st.slot) sm.textContent = "运行槽位 " + st.slot + " · A/B 双槽安全升级";
   }
 
   async function sync() {

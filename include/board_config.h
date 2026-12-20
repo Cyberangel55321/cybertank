@@ -85,4 +85,8 @@
 #define CTAN_NAME_MAX_LEN         32
 #define CTAN_MAX_BYTES            (4UL * 1024UL * 1024UL)
 
+#define FW_VERSION                "1.0.0"
+#define OTA_MANIFEST_URL          "https://cyberangel55321.github.io/cybertank/version.json"
+#define OTA_HTTP_TIMEOUT_MS       15000
+
 #endif

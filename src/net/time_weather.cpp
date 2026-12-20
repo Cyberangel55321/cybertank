@@ -12,6 +12,7 @@
 #include <time.h>
 
 #include "wifi_driver.h"
+#include "net/ota_manager.h"
 #include "core/storage.h"
 
 #define HTTP_BODY_BUF_SIZE  1024
@@ -338,6 +339,12 @@ static void weather_worker_task(void *arg)
   (void)arg;
   for (;;)
   {
+    if (ota_manager_is_active())
+    {
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
+
     if (!wifi_driver_is_sta_connected())
     {
       vTaskDelay(pdMS_TO_TICKS(1000));
